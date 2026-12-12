@@ -1226,7 +1226,29 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .pos-product-card .prod-price,
-.pos-product-card:hover .prod-price {
+.pos-product-card:hover .prod-price,
+.pos-product-card .prod-name,
+.pos-product-card h3,
+.pos-product-card h4,
+.cart-header-title h2,
+.stat-card .stat-value,
+.chart-header h3,
+.page-header-row h2,
+.card-header h3 {
+  color: #151515 !important;
+}
+
+.stat-card .stat-label,
+.pos-product-card .prod-stock,
+.pos-product-card .prod-barcode,
+.cart-meta-bar,
+.summary-line {
+  color: #4B5563 !important;
+}
+
+.summary-line .summary-val,
+.grand-total-line,
+.grand-total-val {
   color: #151515 !important;
 }
 
@@ -1334,8 +1356,9 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   .app-header {
+    position: relative;
     height: auto;
     flex-wrap: wrap;
     padding: 8px 12px;
@@ -1345,7 +1368,11 @@ h1, h2, h3, h4, h5, h6 {
     order: 3;
     width: 100%;
     overflow-x: auto;
+    scrollbar-width: none;
     justify-content: flex-start;
+  }
+  .header-center-nav::-webkit-scrollbar {
+    display: none;
   }
   .store-info-row {
     flex-direction: column;
