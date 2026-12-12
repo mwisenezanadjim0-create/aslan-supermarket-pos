@@ -51,13 +51,13 @@
 
       <div class="user-menu-wrap">
         <button class="user-avatar-btn" id="btnUserMenu" title="Account &amp; System Menu" aria-haspopup="true" aria-expanded="false">
-          <span class="user-avatar-circle">A</span>
+          <span class="user-avatar-circle" id="userAvatarInitial">A</span>
           <span class="icon-wrap" data-icon="chevron-down" data-size="13" style="margin-right:4px; color:#858585;"></span>
         </button>
         <div class="dropdown-panel" id="userDropdownMenu">
           <div style="padding:6px 10px 4px;">
-            <div style="font-size:12.5px; font-weight:600; color:#151515;">Aslan Admin</div>
-            <div style="font-size:11px; color:#858585;">Cashier 1 &bull; Kigali</div>
+            <div style="font-size:12.5px; font-weight:600; color:#151515;" id="userMenuDisplayName">Aslan Admin</div>
+            <div style="font-size:11px; color:#858585;" id="userMenuDisplayEmail">Cashier 1 &bull; Kigali</div>
           </div>
           <div class="dropdown-divider"></div>
           <button type="button" class="dropdown-item" data-menu-tab="history">
@@ -65,6 +65,9 @@
           </button>
           <button type="button" class="dropdown-item" data-menu-tab="settings">
             <span class="icon-wrap" data-icon="settings" data-size="14"></span> Store Settings (F5)
+          </button>
+          <button type="button" class="dropdown-item" id="btnOpenSetupWizard">
+            <span class="icon-wrap" data-icon="sparkles" data-size="14"></span> Store Setup Wizard
           </button>
           <button type="button" class="dropdown-item" id="btnNetworkModal">
             <span class="icon-wrap" data-icon="wifi" data-size="14"></span> Wi-Fi / LAN: <span id="headerNetworkIp">Online</span>
@@ -77,6 +80,10 @@
           </button>
           <button type="button" class="dropdown-item" id="btnStartTour">
             <span class="icon-wrap" data-icon="compass" data-size="14"></span> Guided Tour
+          </button>
+          <div class="dropdown-divider"></div>
+          <button type="button" class="dropdown-item" id="btnSignOut" style="color:#DC2626;">
+            <span class="icon-wrap" data-icon="arrow-left" data-size="14"></span> Sign Out / Switch User
           </button>
         </div>
       </div>
@@ -1214,6 +1221,171 @@
   <!-- PRINT ONLY RECEIPT CONTAINER -->
   <div id="printOnlyReceipt" class="print-only"></div>
 
+  <!-- AUTH LOGIN / SIGNUP MODAL -->
+  <div class="auth-backdrop no-print" id="authModal" style="display:none;">
+    <div class="auth-card">
+      <div class="auth-brand-header">
+        <div class="brand-logo-circle" style="width:42px; height:42px; font-size:17px;">A</div>
+        <h2>ASLAN SUPERMARKET POS</h2>
+        <p id="authSubtitle">Sign in to manage your store, inventory, and register</p>
+      </div>
+
+      <div class="auth-mode-tabs">
+        <button type="button" class="auth-mode-tab active" id="tabAuthLogin">Sign In</button>
+        <button type="button" class="auth-mode-tab" id="tabAuthRegister">Create Account</button>
+      </div>
+
+      <div class="auth-error-banner" id="authErrorMsg"></div>
+
+      <button type="button" class="google-signin-btn" id="btnGoogleSignIn">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+        </svg>
+        <span>Continue with Google</span>
+      </button>
+
+      <!-- Inline Google Account Input (shown when clicking Continue with Google) -->
+      <div id="googleQuickForm" style="display:none; margin-top:12px; padding:12px; background:#FAFAFC; border:1px solid #EEEEF2; border-radius:12px;">
+        <div class="auth-field">
+          <label>Google Account Name</label>
+          <input type="text" id="googleNameInput" placeholder="e.g. Thierry Admin">
+        </div>
+        <div class="auth-field" style="margin-bottom:8px;">
+          <label>Google Email</label>
+          <input type="email" id="googleEmailInput" placeholder="you@gmail.com">
+        </div>
+        <button type="button" class="auth-submit-btn" id="btnConfirmGoogleSignIn">Continue as Google User</button>
+      </div>
+
+      <div class="auth-or-divider">or with email</div>
+
+      <form id="authForm">
+        <div class="auth-field" id="authNameField" style="display:none;">
+          <label>Full Name</label>
+          <input type="text" id="authNameInput" placeholder="Your name">
+        </div>
+        <div class="auth-field">
+          <label>Email Address</label>
+          <input type="email" id="authEmailInput" required placeholder="admin@aslansupermarket.rw">
+        </div>
+        <div class="auth-field">
+          <label>Password</label>
+          <input type="password" id="authPasswordInput" required placeholder="Enter password">
+        </div>
+        <button type="submit" class="auth-submit-btn" id="btnAuthSubmit">Sign In</button>
+      </form>
+
+      <div class="auth-footer-link">
+        <button type="button" id="btnSkipAuthDemo">Continue as Demo Cashier</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEW USER STORE SETUP WIZARD MODAL -->
+  <div class="auth-backdrop no-print" id="storeSetupModal" style="display:none;">
+    <div class="auth-card setup-card">
+      <div class="auth-brand-header">
+        <div class="brand-logo-circle" style="width:40px; height:40px; font-size:16px;">A</div>
+        <h2>Set Up Your Supermarket</h2>
+        <p id="setupWizardSubtitle">Let's configure your store name, currency, and POS features</p>
+      </div>
+
+      <div class="setup-steps-bar">
+        <div class="setup-step-pill active" id="setupPill1">1. Store Name</div>
+        <div class="setup-step-pill" id="setupPill2">2. Currency &amp; Tax</div>
+        <div class="setup-step-pill" id="setupPill3">3. Features</div>
+      </div>
+
+      <form id="storeSetupForm">
+        <!-- STEP 1 -->
+        <div id="setupStep1">
+          <div class="auth-field">
+            <label>Project / Supermarket Name *</label>
+            <input type="text" id="setupStoreName" required value="Aslan Supermarket" placeholder="e.g. Aslan Supermarket">
+          </div>
+          <div class="auth-field">
+            <label>Tagline / Motto</label>
+            <input type="text" id="setupStoreTagline" value="Freshness & Quality Daily" placeholder="e.g. Freshness & Quality Daily">
+          </div>
+          <div class="auth-field">
+            <label>Location / Address</label>
+            <input type="text" id="setupStoreAddress" value="Kigali, Rwanda" placeholder="City, Country">
+          </div>
+          <div class="auth-field">
+            <label>Store Phone</label>
+            <input type="text" id="setupStorePhone" value="+250 700 000 000" placeholder="+250 700 000 000">
+          </div>
+        </div>
+
+        <!-- STEP 2 -->
+        <div id="setupStep2" style="display:none;">
+          <div class="auth-field">
+            <label>Currency Symbol</label>
+            <select id="setupCurrency">
+              <option value="RWF" selected>RWF (Rwandan Franc)</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="KES">KES (Kenyan Shilling)</option>
+              <option value="UGX">UGX (Ugandan Shilling)</option>
+            </select>
+          </div>
+          <div class="auth-field">
+            <label>VAT / Tax Rate (%)</label>
+            <input type="number" id="setupTaxRate" step="0.1" min="0" value="18.0">
+          </div>
+          <div class="auth-field">
+            <label>Thermal Receipt Paper Width</label>
+            <select id="setupPaperWidth">
+              <option value="80mm" selected>80mm (Standard Epson)</option>
+              <option value="58mm">58mm (Compact)</option>
+            </select>
+          </div>
+          <div class="auth-field">
+            <label>Auto-Print Receipt on Checkout</label>
+            <select id="setupAutoPrint">
+              <option value="true" selected>Enabled</option>
+              <option value="false">Preview First</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- STEP 3 -->
+        <div id="setupStep3" style="display:none;">
+          <div class="auth-field">
+            <label>Primary Cashier / Admin Name</label>
+            <input type="text" id="setupCashierName" value="Admin" placeholder="e.g. Cashier 1">
+          </div>
+          <div class="setup-feature-list">
+            <label class="setup-feature-item">
+              <span>USB &amp; Camera Barcode Scanner</span>
+              <input type="checkbox" id="setupFeatScanner" checked>
+            </label>
+            <label class="setup-feature-item">
+              <span>Expiry &amp; Low-Stock Alerts</span>
+              <input type="checkbox" id="setupFeatAlerts" checked>
+            </label>
+            <label class="setup-feature-item">
+              <span>Cashier Sound Beeps</span>
+              <input type="checkbox" id="setupFeatSound" checked>
+            </label>
+          </div>
+        </div>
+
+        <div class="setup-wizard-footer">
+          <button type="button" class="btn btn-outline" id="btnSetupPrev" style="visibility:hidden; border-radius:9999px;">Back</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-outline" id="btnSetupSkip" style="border-radius:9999px;">Skip</button>
+            <button type="button" class="btn btn-primary" id="btnSetupNext" style="border-radius:9999px;">Next</button>
+            <button type="submit" class="btn btn-primary" id="btnSetupFinish" style="display:none; border-radius:9999px;">Finish Setup</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- SCRIPT FILES -->
   <script src="/js/icons.js"></script>
   <script src="/js/qrcode.js"></script>
@@ -1224,6 +1396,7 @@
   <script src="/js/inventory.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/dashboard.js"></script>
+  <script src="/js/auth.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

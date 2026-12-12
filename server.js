@@ -3,6 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const { getDb } = require('./database');
 
 const PORT = process.env.PORT || 3000;
@@ -144,6 +145,104 @@ async function handleRequest(req, res) {
     const db = getDb();
 
     try {
+      // 0. AUTHENTICATION ENDPOINTS
+      // POST /api/auth/register
+      if (pathname === '/api/auth/register' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const name = String(body.name || '').trim();
+        const email = String(body.email || '').trim().toLowerCase();
+        const password = String(body.password || '');
+
+        if (!name || !email || password.length < 4) {
+          return sendJson(res, 400, { success: false, message: 'Name, valid email, and password (min 4 chars) are required.' });
+        }
+
+        const existing = await db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+        if (existing) {
+          return sendJson(res, 409, { success: false, message: 'An account with this email already exists. Please sign in.' });
+        }
+
+        const salt = crypto.randomBytes(16).toString('hex');
+        const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+        const passwordHash = `${salt}:${hash}`;
+
+        const result = await db.prepare(`
+          INSERT INTO users (name, email, password_hash, provider, role, is_new_user)
+          VALUES (?, ?, ?, 'local', 'admin', 1)
+        `).run(name, email, passwordHash);
+
+        return sendJson(res, 201, {
+          success: true,
+          isNewUser: true,
+          user: { id: result.lastInsertRowid, name, email, provider: 'local', role: 'admin', is_new_user: 1 }
+        });
+      }
+
+      // POST /api/auth/login
+      if (pathname === '/api/auth/login' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const email = String(body.email || '').trim().toLowerCase();
+        const password = String(body.password || '');
+
+        if (!email || !password) {
+          return sendJson(res, 400, { success: false, message: 'Email and password are required.' });
+        }
+
+        const user = await db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+        if (!user || !user.password_hash) {
+          return sendJson(res, 401, { success: false, message: 'Invalid email or password.' });
+        }
+
+        const [salt, storedHash] = String(user.password_hash).split(':');
+        const testHash = crypto.scryptSync(password, salt, 64).toString('hex');
+        if (!storedHash || !crypto.timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(testHash, 'hex'))) {
+          return sendJson(res, 401, { success: false, message: 'Invalid email or password.' });
+        }
+
+        return sendJson(res, 200, {
+          success: true,
+          isNewUser: Boolean(Number(user.is_new_user)),
+          user: { id: user.id, name: user.name, email: user.email, provider: user.provider, role: user.role, is_new_user: Number(user.is_new_user) }
+        });
+      }
+
+      // POST /api/auth/google
+      if (pathname === '/api/auth/google' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const email = String(body.email || '').trim().toLowerCase();
+        const name = String(body.name || email.split('@')[0] || 'Google User').trim();
+
+        if (!email || !email.includes('@')) {
+          return sendJson(res, 400, { success: false, message: 'Valid Google email is required.' });
+        }
+
+        let user = await db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+        if (!user) {
+          const result = await db.prepare(`
+            INSERT INTO users (name, email, password_hash, provider, role, is_new_user)
+            VALUES (?, ?, '', 'google', 'admin', 1)
+          `).run(name, email);
+          user = { id: result.lastInsertRowid, name, email, provider: 'google', role: 'admin', is_new_user: 1 };
+        }
+
+        return sendJson(res, 200, {
+          success: true,
+          isNewUser: Boolean(Number(user.is_new_user)),
+          user: { id: user.id, name: user.name, email: user.email, provider: user.provider, role: user.role, is_new_user: Number(user.is_new_user) }
+        });
+      }
+
+      // POST /api/auth/complete-setup
+      if (pathname === '/api/auth/complete-setup' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        if (body.userId) {
+          await db.prepare('UPDATE users SET is_new_user = 0 WHERE id = ?').run(Number(body.userId));
+        } else if (body.email) {
+          await db.prepare('UPDATE users SET is_new_user = 0 WHERE email = ?').run(String(body.email).trim().toLowerCase());
+        }
+        return sendJson(res, 200, { success: true });
+      }
+
       // 1. GET /api/settings - Fetch store configuration
       if (pathname === '/api/settings' && method === 'GET') {
         const rows = await db.prepare('SELECT key, value FROM settings').all();

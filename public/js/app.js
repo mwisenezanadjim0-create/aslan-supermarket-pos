@@ -98,6 +98,7 @@
     if (window.Inventory) window.Inventory.init();
     if (window.Reports) window.Reports.init();
     if (window.Dashboard) window.Dashboard.init();
+    if (window.Auth) window.Auth.init();
 
     initHistoryTab();
     initSettingsTab();

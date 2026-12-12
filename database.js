@@ -61,7 +61,7 @@ function translateToPg(sql) {
   s = s.replace(/\?/g, () => `$${i++}`);
 
   // Only append RETURNING id for tables that actually have an id column
-  if (/^\s*INSERT\s+INTO\s+(products|orders|order_items)\b/i.test(s) && !/\bRETURNING\b/i.test(s)) {
+  if (/^\s*INSERT\s+INTO\s+(products|orders|order_items|users)\b/i.test(s) && !/\bRETURNING\b/i.test(s)) {
     s += ' RETURNING id';
   }
 
@@ -157,6 +157,16 @@ class NeonPgDb {
           unit_price NUMERIC(12,2) NOT NULL,
           quantity INTEGER NOT NULL,
           total_price NUMERIC(12,2) NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS users (
+          id SERIAL PRIMARY KEY,
+          name TEXT NOT NULL,
+          email TEXT UNIQUE NOT NULL,
+          password_hash TEXT,
+          provider TEXT NOT NULL DEFAULT 'local',
+          role TEXT NOT NULL DEFAULT 'admin',
+          is_new_user INTEGER NOT NULL DEFAULT 1,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
       `).catch(err => {
         this._schemaReady = null;
@@ -567,6 +577,16 @@ function initSqliteSchema(db) {
       quantity INTEGER NOT NULL,
       total_price REAL NOT NULL,
       FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT,
+      provider TEXT NOT NULL DEFAULT 'local',
+      role TEXT NOT NULL DEFAULT 'admin',
+      is_new_user INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
 }
