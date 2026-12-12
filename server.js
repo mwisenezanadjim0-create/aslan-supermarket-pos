@@ -142,6 +142,28 @@ async function handleRequest(req, res) {
 
   // --- API ROUTER ---
   if (pathname.startsWith('/api/')) {
+    // Temporary deployment health probe: reports whether a database URL is
+    // configured and whether the connection works, without exposing secrets.
+    if (pathname === '/api/health' && method === 'GET') {
+      const info = {
+        success: true,
+        node: process.version,
+        vercel: Boolean(process.env.VERCEL || process.env.VERCEL_ENV),
+        hasDatabaseUrl: Boolean(process.env.DATABASE_URL),
+        hasPostgresUrl: Boolean(process.env.POSTGRES_URL),
+        hasNeonDatabaseUrl: Boolean(process.env.NEON_DATABASE_URL)
+      };
+      try {
+        const probeDb = getDb();
+        await probeDb.prepare('SELECT 1 AS ok').get();
+        info.database = 'ok';
+      } catch (e) {
+        info.database = 'error';
+        info.databaseError = e.message;
+      }
+      return sendJson(res, 200, info);
+    }
+
     const db = getDb();
 
     try {
