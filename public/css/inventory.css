@@ -96,7 +96,7 @@
 #view-inventory .table-responsive-card .empty-state { padding: 2rem 1rem; }
 /* Keep columns readable on tablets: scroll horizontally instead of
    squeezing price/stock/expiry text into narrow wrapped stacks. */
-#inventoryTable { min-width: 860px; }
+#view-inventory .table-responsive-card > .data-table { min-width: 860px; }
 .data-table {
   width: 100%;
   border-collapse: collapse;
