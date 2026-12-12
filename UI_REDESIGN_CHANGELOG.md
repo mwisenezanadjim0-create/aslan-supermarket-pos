@@ -217,6 +217,20 @@ The Vercel deployment (`aslan-supermarket-pos-uxje-navy.vercel.app`) had no `DAT
 
 ---
 
+## Stage 15 — Curved sales chart
+
+Replaced the grouped bar chart in Reports & Analytics with a smooth curve chart inspired by the supplied reference.
+
+- **Curve:** Catmull-Rom spline rendered as cubic Béziers, with control points clamped to the plot so the line never dips below zero.
+- **Series:** revenue is the primary solid ink curve with filled dots; gross profit is a quieter emerald curve underneath (hidden naturally when it matches revenue), so both series remain available without visual noise.
+- **Points and values:** each non-zero point gets a dot and a compact value label (`12.1K`, `150.2K`, `1.2M`), with zero days shown as small muted dots on the baseline.
+- **Axes:** human-friendly rounded ticks (`0 / 50K / 100K / 150K / 200K`), dashed light grid lines, and period-aware labels (weekday for daily, `W49` for weekly, month names for monthly, years for yearly).
+- **Complete periods:** daily views now fill the last 7 days and monthly views fill all 12 months, so gaps appear as zero-value stretches instead of collapsing the chart to two points.
+- **State sync:** clicking a period tab now always matches the chart title, data and active pill.
+- Verified at 1600 px: daily, monthly and yearly render cleanly with no console errors.
+
+---
+
 ## What was intentionally NOT changed (to preserve functionality)
 
 - All API routes and server logic (`server.js`, `database.js`, `api/index.js`).
