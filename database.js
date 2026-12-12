@@ -1,31 +1,43 @@
-// database.js - Multi-engine Database: Neon Cloud PostgreSQL (Permanent) with SQLite & In-Memory Fallbacks
+// database.js - Multi-engine Database: PostgreSQL (via DATABASE_URL) or Local SQLite (node:sqlite)
 const path = require('node:path');
 const fs = require('node:fs');
 
-// 1. Auto-load .env if present (so DATABASE_URL is available locally)
+// 1. Auto-load .env if present (without overwriting existing env vars)
 if (fs.existsSync(path.join(__dirname, '.env'))) {
   try {
     const envLines = fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split('\n');
     for (const line of envLines) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('#')) continue;
-      const [k, ...v] = trimmed.split('=');
-      if (k && v.length) {
-        process.env[k.trim()] = v.join('=').trim();
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx > 0) {
+        const key = trimmed.slice(0, eqIdx).trim();
+        let val = trimmed.slice(eqIdx + 1).trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+          val = val.slice(1, -1);
+        }
+        if (key && process.env[key] === undefined) {
+          process.env[key] = val;
+        }
       }
     }
-  } catch (e) {}
+  } catch (e) {
+    console.warn('Warning: Failed to parse .env file:', e.message);
+  }
 }
 
-const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || 'postgresql://neondb_owner:npg_guKnWsq2BhO7@ep-cold-union-be8sop7o-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require';
+const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 const isVercel = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL_ENV);
 
 // SQL Translator from SQLite dialect to PostgreSQL dialect
 function translateToPg(sql) {
   let s = sql;
-  s = s.replace(/INSERT OR REPLACE INTO settings\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)/i, 
+  s = s.replace(/INSERT OR REPLACE INTO settings\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)/i,
     'INSERT INTO settings ($1) VALUES ($2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value');
-  
+
+  // Case-insensitive LIKE in PostgreSQL
+  s = s.replace(/\bLIKE\b/gi, 'ILIKE');
+
   s = s.replace(/strftime\('%Y-%m',\s*created_at[^)]*\)/gi, "TO_CHAR(created_at, 'YYYY-MM')");
   s = s.replace(/strftime\('%Y-%W',\s*created_at[^)]*\)/gi, "TO_CHAR(created_at, 'YYYY-IW')");
   s = s.replace(/strftime\('%Y-W%W',\s*created_at[^)]*\)/gi, "TO_CHAR(created_at, 'YYYY-IW')");
@@ -34,21 +46,22 @@ function translateToPg(sql) {
     if (match.includes('%Y-%m')) return "TO_CHAR(CURRENT_DATE, 'YYYY-MM')";
     if (match.includes('%Y-%W') || match.includes('%Y-W%W')) return "TO_CHAR(CURRENT_DATE, 'YYYY-IW')";
     if (match.includes('%Y')) return "TO_CHAR(CURRENT_DATE, 'YYYY')";
-    return "CURRENT_DATE";
+    return 'CURRENT_DATE';
   });
 
   s = s.replace(/date\('now',\s*'localtime',\s*'-6 days'\)/gi, "(CURRENT_DATE - INTERVAL '6 days')");
   s = s.replace(/date\('now',\s*'localtime',\s*'-56 days'\)/gi, "(CURRENT_DATE - INTERVAL '56 days')");
   s = s.replace(/date\('now',\s*'localtime',\s*'\+7 days'\)/gi, "(CURRENT_DATE + INTERVAL '7 days')");
-  s = s.replace(/date\('now',\s*'localtime'\)/gi, "CURRENT_DATE");
-  s = s.replace(/date\(created_at(?:,\s*'localtime')?\)/gi, "created_at::date");
-  s = s.replace(/date\(expiry_date\)/gi, "expiry_date::date");
-  s = s.replace(/date\(\?\)/gi, "CAST(? AS date)");
+  s = s.replace(/date\('now',\s*'localtime'\)/gi, 'CURRENT_DATE');
+  s = s.replace(/date\(created_at(?:,\s*'localtime')?\)/gi, 'created_at::date');
+  s = s.replace(/date\(expiry_date\)/gi, 'expiry_date::date');
+  s = s.replace(/date\(\?\)/gi, 'CAST(? AS date)');
 
   let i = 1;
   s = s.replace(/\?/g, () => `$${i++}`);
 
-  if (s.trim().toUpperCase().startsWith('INSERT') && !s.toUpperCase().includes('RETURNING')) {
+  // Only append RETURNING id for tables that actually have an id column
+  if (/^\s*INSERT\s+INTO\s+(products|orders|order_items)\b/i.test(s) && !/\bRETURNING\b/i.test(s)) {
     s += ' RETURNING id';
   }
 
@@ -71,45 +84,139 @@ function mapNumericRow(row) {
       res[f] = Number(res[f]);
     }
   }
+  if (res.period_label instanceof Date) {
+    res.period_label = res.period_label.toISOString().split('T')[0];
+  }
   return res;
 }
 
-// ==================== ENGINE 1: NEON CLOUD POSTGRESQL (FIXED, PERMANENT DATABASE) ====================
+// ==================== ENGINE 1: POSTGRESQL (CLOUD / PRODUCTION) ====================
 class NeonPgDb {
   constructor(connectionString) {
-    const { Pool } = require('pg');
+    let Pool;
+    try {
+      ({ Pool } = require('pg'));
+    } catch (err) {
+      throw new Error('PostgreSQL driver "pg" is not installed. Run "npm install" or unset DATABASE_URL to use local SQLite.');
+    }
     this.pool = new Pool({
       connectionString,
-      ssl: { rejectUnauthorized: false }
+      ssl: connectionString.includes('localhost') || connectionString.includes('127.0.0.1')
+        ? false
+        : { rejectUnauthorized: process.env.PG_SSL_REJECT_UNAUTHORIZED !== 'false' }
     });
+    this._schemaReady = null;
   }
 
-  prepare(sql) {
+  async ensureSchema() {
+    if (!this._schemaReady) {
+      this._schemaReady = this.pool.query(`
+        CREATE TABLE IF NOT EXISTS settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS products (
+          id SERIAL PRIMARY KEY,
+          barcode TEXT UNIQUE NOT NULL,
+          name TEXT NOT NULL,
+          category TEXT NOT NULL,
+          cost_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+          selling_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+          stock INTEGER NOT NULL DEFAULT 0,
+          low_stock_threshold INTEGER NOT NULL DEFAULT 5,
+          unit TEXT NOT NULL DEFAULT 'pcs',
+          expiry_date TEXT NOT NULL,
+          supplier TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS orders (
+          id SERIAL PRIMARY KEY,
+          receipt_no TEXT UNIQUE NOT NULL,
+          cashier_name TEXT DEFAULT 'Cashier 1',
+          customer_name TEXT DEFAULT 'Walk-in Customer',
+          subtotal NUMERIC(12,2) NOT NULL,
+          discount NUMERIC(12,2) DEFAULT 0,
+          tax NUMERIC(12,2) DEFAULT 0,
+          total NUMERIC(12,2) NOT NULL,
+          cost_total NUMERIC(12,2) NOT NULL DEFAULT 0,
+          payment_method TEXT NOT NULL,
+          amount_paid NUMERIC(12,2) NOT NULL,
+          change_due NUMERIC(12,2) DEFAULT 0,
+          status TEXT DEFAULT 'completed',
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS order_items (
+          id SERIAL PRIMARY KEY,
+          order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+          product_id INTEGER,
+          barcode TEXT NOT NULL,
+          product_name TEXT NOT NULL,
+          category TEXT,
+          cost_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+          unit_price NUMERIC(12,2) NOT NULL,
+          quantity INTEGER NOT NULL,
+          total_price NUMERIC(12,2) NOT NULL
+        );
+      `).catch(err => {
+        this._schemaReady = null;
+        throw err;
+      });
+    }
+    return this._schemaReady;
+  }
+
+  prepare(sql, clientOverride = null) {
     const pgSql = translateToPg(sql);
     const self = this;
+    const queryRunner = async (text, params) => {
+      await self.ensureSchema();
+      return clientOverride ? clientOverride.query(text, params) : self.pool.query(text, params);
+    };
     return {
       all: async (...params) => {
         const flatParams = params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
-        const res = await self.pool.query(pgSql, flatParams);
+        const res = await queryRunner(pgSql, flatParams);
         return res.rows.map(mapNumericRow);
       },
       get: async (...params) => {
         const flatParams = params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
-        const res = await self.pool.query(pgSql, flatParams);
+        const res = await queryRunner(pgSql, flatParams);
         return res.rows[0] ? mapNumericRow(res.rows[0]) : null;
       },
       run: async (...params) => {
         const flatParams = params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
-        const res = await self.pool.query(pgSql, flatParams);
+        const res = await queryRunner(pgSql, flatParams);
         return {
-          lastInsertRowid: res.rows[0] ? res.rows[0].id : null,
+          lastInsertRowid: res.rows[0] && res.rows[0].id !== undefined ? res.rows[0].id : null,
           changes: res.rowCount
         };
       }
     };
   }
 
+  async withTransaction(fn) {
+    await this.ensureSchema();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const txDb = {
+        prepare: (sql) => this.prepare(sql, client),
+        exec: (sql) => client.query(translateToPg(sql))
+      };
+      const result = await fn(txDb);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   async exec(sql) {
+    await this.ensureSchema();
     return this.pool.query(translateToPg(sql));
   }
 }
@@ -147,6 +254,18 @@ class SqliteAsyncWrapper {
         return stmt.run(...flatParams);
       }
     };
+  }
+
+  async withTransaction(fn) {
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      const result = await fn(this);
+      this.db.exec('COMMIT;');
+      return result;
+    } catch (err) {
+      try { this.db.exec('ROLLBACK;'); } catch (e) {}
+      throw err;
+    }
   }
 
   async exec(sql) {
@@ -380,22 +499,20 @@ let dbInstance = null;
 function getDb() {
   if (!dbInstance) {
     if (DATABASE_URL) {
-      console.log('Connecting to Neon PostgreSQL Cloud Database...');
+      console.log('Database engine: PostgreSQL (DATABASE_URL)');
       dbInstance = new NeonPgDb(DATABASE_URL);
+    } else if (isVercel) {
+      throw new Error('DATABASE_URL environment variable is required on Vercel for persistent storage.');
     } else if (DatabaseSync) {
-      try {
-        const syncDb = new DatabaseSync(DB_PATH);
-        syncDb.exec('PRAGMA foreign_keys = ON;');
-        syncDb.exec('PRAGMA journal_mode = WAL;');
-        syncDb.exec('PRAGMA synchronous = NORMAL;');
-        initSqliteSchema(syncDb);
-        dbInstance = new SqliteAsyncWrapper(syncDb);
-      } catch (err) {
-        console.warn('SQLite init failed, using FallbackDb:', err.message);
-        dbInstance = new FallbackDb();
-      }
+      console.log(`Database engine: Local SQLite (${DB_PATH})`);
+      const syncDb = new DatabaseSync(DB_PATH);
+      syncDb.exec('PRAGMA foreign_keys = ON;');
+      syncDb.exec('PRAGMA journal_mode = WAL;');
+      syncDb.exec('PRAGMA synchronous = NORMAL;');
+      initSqliteSchema(syncDb);
+      dbInstance = new SqliteAsyncWrapper(syncDb);
     } else {
-      dbInstance = new FallbackDb();
+      throw new Error('No database engine available: Node.js >=20 (node:sqlite) or DATABASE_URL is required.');
     }
   }
   return dbInstance;

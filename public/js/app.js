@@ -3,7 +3,7 @@
 (function(window) {
   'use strict';
 
-  let currentTab = 'pos';
+  let currentTab = 'dashboard';
   let soundEnabled = true;
   let audioCtx = null;
   let storeSettings = {};
@@ -97,6 +97,7 @@
     }
     if (window.Inventory) window.Inventory.init();
     if (window.Reports) window.Reports.init();
+    if (window.Dashboard) window.Dashboard.init();
 
     initHistoryTab();
     initSettingsTab();
@@ -130,13 +131,17 @@
     }
   }
 
-  // Live Header Clock
+  // Live Header Clock & Store Date
   function initClock() {
     const clockElem = document.getElementById('headerClock');
+    const dateElem = document.getElementById('dashStoreDate');
     function update() {
       const now = new Date();
       if (clockElem) {
         clockElem.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+      if (dateElem) {
+        dateElem.textContent = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
       }
     }
     update();
@@ -183,10 +188,40 @@
 
   // Navigation Tab Switching
   function initNavigation() {
-    document.querySelectorAll('.nav-tab').forEach(tab => {
+    document.querySelectorAll('.dock-item, .top-nav-item').forEach(tab => {
       tab.addEventListener('click', () => {
         const targetTab = tab.getAttribute('data-tab');
-        switchTab(targetTab);
+        if (targetTab) switchTab(targetTab);
+      });
+    });
+
+    const brandLogoHome = document.getElementById('brandLogoHome');
+    if (brandLogoHome) {
+      brandLogoHome.addEventListener('click', () => switchTab('dashboard'));
+    }
+
+    // User profile dropdown menu
+    const btnUserMenu = document.getElementById('btnUserMenu');
+    const userDropdownMenu = document.getElementById('userDropdownMenu');
+    if (btnUserMenu && userDropdownMenu) {
+      btnUserMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = userDropdownMenu.classList.toggle('open');
+        btnUserMenu.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      });
+      document.addEventListener('click', (e) => {
+        if (!userDropdownMenu.contains(e.target) && !btnUserMenu.contains(e.target)) {
+          userDropdownMenu.classList.remove('open');
+          btnUserMenu.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-menu-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetTab = btn.getAttribute('data-menu-tab');
+        if (userDropdownMenu) userDropdownMenu.classList.remove('open');
+        if (targetTab) switchTab(targetTab);
       });
     });
 
@@ -196,7 +231,9 @@
     if (btnToggleSound) {
       btnToggleSound.addEventListener('click', () => {
         soundEnabled = !soundEnabled;
-        if (soundIcon) soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
+        if (soundIcon && window.Icons) {
+          soundIcon.innerHTML = window.Icons.svg(soundEnabled ? 'volume-2' : 'volume-x', '', 14);
+        }
       });
     }
 
@@ -210,24 +247,42 @@
     const btnShortcuts = document.getElementById('btnHelpShortcuts');
     if (btnShortcuts) {
       btnShortcuts.addEventListener('click', () => {
+        if (userDropdownMenu) userDropdownMenu.classList.remove('open');
         const m = document.getElementById('shortcutsModal');
         if (m) m.style.display = 'flex';
       });
     }
   }
 
+  const PAGE_TITLES = {
+    dashboard: 'Dashboard',
+    pos: 'POS Register',
+    inventory: 'Inventory',
+    reports: 'Reports',
+    history: 'Sales History',
+    settings: 'Settings',
+  };
+
+  function setPageTitle(tabName) {
+    const el = document.getElementById('headerPageTitle');
+    if (el) el.textContent = PAGE_TITLES[tabName] || tabName;
+  }
+
   function switchTab(tabName) {
     currentTab = tabName;
-    document.querySelectorAll('.nav-tab').forEach(t => {
+    document.querySelectorAll('.dock-item, .top-nav-item').forEach(t => {
       t.classList.toggle('active', t.getAttribute('data-tab') === tabName);
     });
+    setPageTitle(tabName);
 
     document.querySelectorAll('.tab-view').forEach(v => {
       v.classList.toggle('active', v.id === `view-${tabName}`);
     });
 
     // Trigger tab-specific refreshes
-    if (tabName === 'pos') {
+    if (tabName === 'dashboard') {
+      if (window.Dashboard && window.Dashboard.load) window.Dashboard.load();
+    } else if (tabName === 'pos') {
       const searchBox = document.getElementById('posSearchInput');
       if (searchBox) setTimeout(() => searchBox.focus(), 50);
     } else if (tabName === 'inventory') {
@@ -407,30 +462,35 @@
         try {
           const res = await fetch(`/api/products/lookup/${encodeURIComponent(barcode)}`);
           const data = await res.json();
+          const cur = storeSettings.currency_symbol || 'RWF';
+          const esc = window.Icons ? window.Icons.esc : (s => s);
+          const svg = window.Icons ? window.Icons.svg : (() => '');
           if (data.success && data.product) {
             const p = data.product;
             productInfo = `
               <div style="margin-top: 6px; padding: 6px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 4px;">
-                <strong>✅ Match Found:</strong> ${p.name} ($${p.selling_price.toFixed(2)})<br>
-                <span>Stock: <strong>${p.stock} ${p.unit}</strong> | Expiry: <strong>${p.expiry_date}</strong></span>
+                <strong>${svg('check-circle', '', 14)} Match Found:</strong> ${esc(p.name)} (${Math.round(p.selling_price).toLocaleString()} ${esc(cur)})<br>
+                <span>Stock: <strong>${p.stock} ${esc(p.unit)}</strong> | Expiry: <strong>${esc(p.expiry_date)}</strong></span>
               </div>
             `;
           } else {
-            productInfo = `<div style="margin-top: 6px; color: #b45309;">⚠️ Barcode not found in inventory. You can add it anytime.</div>`;
+            productInfo = `<div style="margin-top: 6px; color: #fbbf24;">${svg('alert-triangle', '', 14)} Barcode not found in inventory. You can add it anytime.</div>`;
           }
         } catch (e) {
           productInfo = '';
         }
 
+        const esc = window.Icons ? window.Icons.esc : (s => s);
+        const svg = window.Icons ? window.Icons.svg : (() => '');
         scannerTestResult.innerHTML = `
-          <div style="color: #047857; font-weight: bold; font-size: 0.95rem;">
-            🟢 USB Barcode Received!
+          <div style="color: #6ee7b7; font-weight: bold; font-size: 0.95rem;">
+            ${svg('check-circle', '', 15)} USB Barcode Received!
           </div>
           <div style="margin-top: 4px;">
-            <strong>Barcode / SKU:</strong> <code style="font-size: 1rem; background: #f1f5f9; padding: 2px 6px; border-radius: 3px;">${barcode}</code>
+            <strong>Barcode / SKU:</strong> <code style="font-size: 1rem; background: #f1f5f9; padding: 2px 6px; border-radius: 3px;">${esc(barcode)}</code>
           </div>
           <div style="font-size: 0.75rem; color: #64748b; margin-top: 2px;">
-            Transmission Speed: <strong>${speed > 0 ? speed + 'ms/char' : 'Instant Wedge'}</strong> (${source})
+            Transmission Speed: <strong>${speed > 0 ? speed + 'ms/char' : 'Instant Wedge'}</strong> (${esc(source)})
           </div>
           ${productInfo}
         `;
@@ -451,6 +511,153 @@
       btnNetModal.addEventListener('click', () => {
         if (netModal) netModal.style.display = 'flex';
       });
+    }
+
+    // ── Guided tour / first-run onboarding ──
+    const btnStartTour = document.getElementById('btnStartTour');
+    const btnReplayOnboarding = document.getElementById('btnReplayOnboarding');
+    const btnStartTourSettings = document.getElementById('btnStartTourSettings');
+    const onboardingModal = document.getElementById('onboardingModal');
+    const onboardingBody = document.getElementById('onboardingBody');
+    const btnNextOnboarding = document.getElementById('btnNextOnboarding');
+    const btnPrevOnboarding = document.getElementById('btnPrevOnboarding');
+    const btnSkipOnboarding = document.getElementById('btnSkipOnboarding');
+    const btnCloseOnboarding = document.getElementById('btnCloseOnboarding');
+    const ONBOARDING_KEY = 'aslan-pos-onboarding-v1';
+
+    const icon = (name, size) => (window.Icons ? window.Icons.svg(name, '', size) : '');
+    const onboardingSteps = [
+      {
+        icon: 'store',
+        title: 'Welcome to Aslan Supermarket POS',
+        text: 'A fast, keyboard-friendly checkout built for your counter. This 60-second guide covers everything you need for your first sale.',
+        points: ['Five workspaces in the dock below', 'Everything saves automatically to your store database', 'Works with or without an internet connection'],
+      },
+      {
+        icon: 'cart',
+        title: 'Ring up a sale',
+        text: 'Stay on the POS Register and build the basket in seconds.',
+        points: ['Scan a barcode, or press / to search', 'Click any product card to add it to the cart', 'Press F9 to complete the sale, F8 to hold a cart'],
+      },
+      {
+        icon: 'package',
+        title: 'Manage your stock',
+        text: 'Open Inventory (F2) to keep prices, quantities, and expiry dates accurate.',
+        points: ['Add Product creates a new item', 'Amber and red badges warn about low or expired stock', 'Restock adds units without editing the product'],
+      },
+      {
+        icon: 'bar-chart',
+        title: 'Track performance',
+        text: 'Reports (F3) shows revenue, profit, and best sellers. Sales History (F4) keeps every receipt.',
+        points: ['Switch Daily, Weekly, Monthly, or Yearly views', 'Reprint any thermal receipt in one click', 'Export CSV for your accountant'],
+      },
+      {
+        icon: 'settings',
+        title: 'Make it yours',
+        text: 'Settings (F5) holds your store profile, tax rate, printer width, backups, and this guide.',
+        points: ['Set your VAT rate and receipt footer', 'Print an Epson test slip or test a USB scanner', 'Download a full JSON backup anytime'],
+      },
+    ];
+    let onboardingStep = 0;
+
+    function renderOnboarding() {
+      if (!onboardingBody) return;
+      const step = onboardingSteps[onboardingStep];
+      const last = onboardingStep === onboardingSteps.length - 1;
+      onboardingBody.innerHTML = `
+        <div class="onboarding-step">
+          <div class="onboarding-icon">${icon(step.icon, 28)}</div>
+          <h4>${step.title}</h4>
+          <p>${step.text}</p>
+          <ul class="onboarding-list">${step.points.map(p => `<li>${p}</li>`).join('')}</ul>
+          <div class="onboarding-progress">Step ${onboardingStep + 1} of ${onboardingSteps.length}</div>
+        </div>`;
+      if (btnPrevOnboarding) btnPrevOnboarding.style.display = onboardingStep === 0 ? 'none' : 'inline-flex';
+      if (btnNextOnboarding) btnNextOnboarding.textContent = last ? 'Get Started' : 'Next';
+      if (btnSkipOnboarding) btnSkipOnboarding.style.display = last ? 'none' : 'inline-flex';
+    }
+
+    function openOnboarding() {
+      if (!onboardingModal) return;
+      onboardingStep = 0;
+      renderOnboarding();
+      onboardingModal.style.display = 'flex';
+    }
+
+    function closeOnboarding(markSeen = true) {
+      if (onboardingModal) onboardingModal.style.display = 'none';
+      if (markSeen) {
+        try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch (e) { /* storage disabled */ }
+      }
+    }
+
+    if (btnStartTour) btnStartTour.addEventListener('click', openOnboarding);
+    if (btnReplayOnboarding) btnReplayOnboarding.addEventListener('click', openOnboarding);
+    if (btnStartTourSettings) btnStartTourSettings.addEventListener('click', openOnboarding);
+
+    if (btnNextOnboarding) {
+      btnNextOnboarding.addEventListener('click', () => {
+        if (onboardingStep < onboardingSteps.length - 1) {
+          onboardingStep += 1;
+          renderOnboarding();
+        } else {
+          closeOnboarding(true);
+        }
+      });
+    }
+    if (btnPrevOnboarding) {
+      btnPrevOnboarding.addEventListener('click', () => {
+        if (onboardingStep > 0) { onboardingStep -= 1; renderOnboarding(); }
+      });
+    }
+    if (btnSkipOnboarding) btnSkipOnboarding.addEventListener('click', () => closeOnboarding(true));
+    if (btnCloseOnboarding) btnCloseOnboarding.addEventListener('click', () => closeOnboarding(true));
+    if (onboardingModal) {
+      onboardingModal.addEventListener('click', (e) => {
+        if (e.target === onboardingModal) closeOnboarding(true);
+      });
+    }
+
+    // Show the guide once for brand-new installs
+    try {
+      if (!localStorage.getItem(ONBOARDING_KEY)) setTimeout(openOnboarding, 900);
+    } catch (e) { /* storage disabled */ }
+
+    // ── Contextual help popovers for the (?) icons ──
+    let helpPopover = null;
+    let helpAnchor = null;
+    function closeHelpPopover() {
+      if (helpPopover) { helpPopover.remove(); helpPopover = null; }
+      helpAnchor = null;
+    }
+    document.addEventListener('click', closeHelpPopover);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHelpPopover(); });
+    document.querySelectorAll('.help-trigger[data-help]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const same = helpAnchor === btn;
+        closeHelpPopover();
+        if (same) return;
+        const pop = document.createElement('div');
+        pop.className = 'help-popover';
+        pop.textContent = btn.getAttribute('data-help');
+        document.body.appendChild(pop);
+        const r = btn.getBoundingClientRect();
+        const width = Math.min(280, window.innerWidth - 24);
+        pop.style.width = width + 'px';
+        pop.style.left = Math.max(12, Math.min(window.innerWidth - width - 12, r.left - width / 2)) + 'px';
+        let top = r.bottom + 8;
+        if (top + pop.offsetHeight > window.innerHeight - 12) top = r.top - pop.offsetHeight - 8;
+        pop.style.top = Math.max(12, top) + 'px';
+        helpPopover = pop;
+        helpAnchor = btn;
+      });
+    });
+
+    // Wi-Fi / LAN pairing from settings
+    const btnOpenNetworkFromSettings = document.getElementById('btnOpenNetworkFromSettings');
+    if (btnOpenNetworkFromSettings && netModal) {
+      btnOpenNetworkFromSettings.addEventListener('click', () => { netModal.style.display = 'flex'; });
     }
     if (btnCloseNet) btnCloseNet.addEventListener('click', closeAllModals);
     if (btnCloseNet2) btnCloseNet2.addEventListener('click', closeAllModals);
@@ -596,18 +803,22 @@
 
     if (empty) empty.style.display = 'none';
 
+    const esc = window.Icons ? window.Icons.esc : (s => s);
+    const svg = window.Icons ? window.Icons.svg : (() => '');
+    const cur = storeSettings.currency_symbol || 'RWF';
+
     tbody.innerHTML = filtered.map(order => `
       <tr>
-        <td><strong>${order.receipt_no}</strong></td>
-        <td>${order.created_at}</td>
-        <td>${order.customer_name || 'Walk-in'}</td>
-        <td><span class="badge badge-info">${order.payment_method}</span></td>
-        <td style="text-align: right;">${Math.round(order.subtotal).toLocaleString()} RWF</td>
-        <td style="text-align: right;">${Math.round(order.tax).toLocaleString()} RWF</td>
-        <td style="text-align: right; font-weight: bold; color: #047857;">${Math.round(order.total).toLocaleString()} RWF</td>
-        <td>${order.cashier_name}</td>
+        <td><strong>${esc(order.receipt_no)}</strong></td>
+        <td>${esc(order.created_at)}</td>
+        <td>${esc(order.customer_name || 'Walk-in')}</td>
+        <td><span class="badge badge-info">${esc(order.payment_method)}</span></td>
+        <td style="text-align: right;">${Math.round(order.subtotal).toLocaleString()} ${esc(cur)}</td>
+        <td style="text-align: right;">${Math.round(order.tax).toLocaleString()} ${esc(cur)}</td>
+        <td style="text-align: right; font-weight: bold; color: #6ee7b7;">${Math.round(order.total).toLocaleString()} ${esc(cur)}</td>
+        <td>${esc(order.cashier_name)}</td>
         <td style="text-align: center;">
-          <button class="btn btn-xs btn-outline" onclick="window.App.reprintReceipt(${order.id})">🧾 Reprint Receipt</button>
+          <button class="btn btn-xs btn-outline" onclick="window.App.reprintReceipt(${order.id})">${svg('receipt', '', 13)} Reprint Receipt</button>
         </td>
       </tr>
     `).join('');
@@ -656,9 +867,10 @@
     const backupStatus = document.getElementById('backupRestoreStatus');
 
     if (btnDownloadBackup) {
+      const origHtml = btnDownloadBackup.innerHTML;
       btnDownloadBackup.addEventListener('click', async () => {
         try {
-          btnDownloadBackup.textContent = '⏳ Preparing Backup...';
+          btnDownloadBackup.textContent = 'Preparing Backup...';
           const res = await fetch('/api/backup');
           const data = await res.json();
           const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -668,16 +880,16 @@
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
-          btnDownloadBackup.textContent = '📥 Download Full Database Backup (.json)';
+          btnDownloadBackup.innerHTML = origHtml;
           if (backupStatus) {
-            backupStatus.textContent = '✓ Backup downloaded successfully!';
+            backupStatus.textContent = 'Backup downloaded successfully!';
             backupStatus.style.color = '#059669';
             backupStatus.style.display = 'block';
             setTimeout(() => { backupStatus.style.display = 'none'; }, 4000);
           }
         } catch (err) {
           console.error('Backup error:', err);
-          btnDownloadBackup.textContent = '📥 Download Full Database Backup (.json)';
+          btnDownloadBackup.innerHTML = origHtml;
           alert('Failed to download backup: ' + err.message);
         }
       });
@@ -694,7 +906,7 @@
 
         try {
           if (backupStatus) {
-            backupStatus.textContent = '⏳ Restoring database...';
+            backupStatus.textContent = 'Restoring database...';
             backupStatus.style.color = '#2563eb';
             backupStatus.style.display = 'block';
           }
@@ -713,10 +925,10 @@
               localStorage.setItem('aslan_pos_products_backup', JSON.stringify(backupJson.products));
             }
             if (backupStatus) {
-              backupStatus.textContent = `✓ ${result.message}`;
+              backupStatus.textContent = result.message;
               backupStatus.style.color = '#059669';
             }
-            alert(`✓ Restore Complete: ${result.message}`);
+            alert(`Restore Complete: ${result.message}`);
             if (window.Inventory && window.Inventory.loadProducts) window.Inventory.loadProducts();
             if (window.POS && window.POS.loadProducts) window.POS.loadProducts();
             loadSettings();
@@ -759,7 +971,7 @@
           if (data.success) {
             storeSettings = payload;
             if (window.POS) window.POS.setSettings(storeSettings);
-            alert('✅ Settings saved successfully!');
+            alert('Settings saved successfully!');
           }
         } catch (err) {
           console.error('Failed to save settings:', err);

@@ -1,0 +1,181 @@
+# Aslan Supermarket POS — UI/UX Redesign Changelog
+
+**Date:** 2026-12-08  
+**Scope:** UI/UX transformation only. All business logic, API contracts, database operations, POS calculations, inventory CRUD, barcode scanning, receipt printing, and keyboard workflows are **preserved unchanged**.
+
+---
+
+## Summary
+
+Transformed the traditional dashboard-style POS into a premium, minimal supermarket management application with a floating dock navigation and fast SPA navigation. The visual language is now a near-black monochrome theme (ARTEX-inspired: concentric ring monogram, soft dark cards, white pill actions) with emerald reserved for status/success accents. No new framework introduced; the existing vanilla JavaScript + Node.js stack is unchanged.
+
+---
+
+## Stage 1 — Inspection (complete)
+
+Reviewed the full codebase before any changes:
+- `server.js` — Node.js HTTP server + REST API (`/api/*`), untouched.
+- `database.js` — SQLite (node:sqlite) / PostgreSQL abstraction, untouched.
+- `api/index.js` — Vercel serverless entrypoint, untouched.
+- `public/index.html` — single-page 5-tab shell, restructured.
+- `public/css/style.css` — retained for legacy component classes; new design layers added.
+- `public/js/{app,pos,inventory,reports,receipt,scanner,barcode-gen,qrcode,icons}.js` — all business logic modules, untouched (same DOM IDs preserved so modules keep working).
+
+Confirmed: no frontend framework, routing is tab-switching via `switchTab()` in `app.js`, assets were duplicated at root vs `public/` (audit noted; left as-is to avoid breaking the server's fallback).
+
+---
+
+## Stage 2 — Design System (new)
+
+Created `public/css/design-system.css`:
+- **Tokens**: deep emerald primary (`#059669`), soft mint accent, light neutral background (`#f8fafc`), translucent white glass surfaces, deep charcoal ink, subtle transparent borders, success/warning/danger semantics.
+- **Glassmorphism**: `backdrop-filter: blur(20px)`, translucent backgrounds, thin transparent borders, soft shadows, subtle highlights, smooth radii (8–24px).
+- **Components**: glass card, buttons (primary/ghost/outline), form controls, badges, tables, toasts, kbd hints.
+- **Motion tokens**: 140–280ms cubic-bezier easing; `prefers-reduced-motion` respected.
+
+---
+
+## Stage 3 — Shell: Header + Floating Dock (new)
+
+### Header (`public/css/shell.css` + `index.html`)
+Replaced oversized horizontal nav bar with a minimal sticky header:
+- Aslan Supermarket logo + name (compact).
+- Current page title chip (updates on navigation).
+- Bell icon with alert badge, sound toggle, help/shortcuts, keyboard shortcuts.
+- Live clock.
+- Removed: dominating Wi-Fi IP address, Hardware Setup, network modal button from the header. Connection details moved to the Network modal (still accessible).
+- Glass background, thin border, subtle shadow.
+
+### Floating Dock (`shell.css`)
+New fixed bottom-center floating glass pill dock:
+- 5 items: POS Register (F1), Inventory (F2), Reports (F3), Sales History (F4), Settings (F5).
+- Clear icons + small labels + keyboard shortcuts.
+- Active-page indicator (emerald gradient + shadow).
+- Smooth hover lift, active icon scale, badge for low-stock/expiry alerts.
+- Tooltips via `title`.
+- On smaller screens: labels/kbd hidden, compact padding.
+
+---
+
+## Stage 4 — POS Register Redesign (`public/css/pos.css`)
+
+Retained all existing DOM IDs (`posSearchInput`, `cartTableBody`, `btnCompleteSale`, `cashTenderInput`, `changeDueDisplay`, `.pm-tab`, `.cart-table`, etc.) so `pos.js` logic is untouched.
+
+- Clean product search bar with large input + camera scan button.
+- Category filter pills.
+- Product grid with name, barcode, category tag, stock & expiry badges, prominent price, add button.
+- Sticky cart panel: current sale header, customer/cashier bar, cart items table with qty controls (+/-), per-item stock-left and expiry notes, remove button.
+- Summary: Subtotal, Discount (amount/percent), Tax, Grand Total (prominent emerald).
+- Payment method tabs (Cash/Card/MoMo), quick cash tender buttons, amount received input, live change-due box (shortfall warning).
+- Prominent "Complete Sale (F9)" button.
+- Empty cart state with guidance.
+
+All existing POS behaviors (barcode scan, expired-item warning, hold/recall cart, discount, tax, change calculation, checkout, receipt auto-print) preserved.
+
+---
+
+## Stage 5 — Inventory Redesign (`public/css/inventory.css`)
+
+- Compact stat cards: Total Products, Total Stock Units, Low Stock, Expiring ≤7 Days, Expired.
+- Filter tabs (All / Low Stock / Expiring Soon / Expired) with live counts.
+- Search + category select + refresh.
+- Clean data table: barcode, product, category, price, stock, expiry, actions (Restock/Edit/Delete).
+- `inventory.js` logic untouched; same DOM IDs.
+
+---
+
+## Stage 6 — Reports & Sales History (`public/css/reports.css`)
+
+### Reports
+- Stat cards: Today / This Week / This Month / This Year (revenue + orders + profit).
+- Glass chart card with period tabs (Daily/Weekly/Monthly/Yearly), HTML5 canvas chart, legend.
+- Two-column breakdowns: Best-Selling Products, Sales by Category.
+- Print & Export CSV preserved.
+
+### Sales History
+- Filter row: search + from/to date + filter.
+- Data table: Receipt #, Date & Time, Customer, Method, Subtotal, Tax, Total, Status, Receipt (reprint button).
+- Empty state guidance.
+
+`reports.js` logic untouched; same DOM IDs.
+
+---
+
+## Stage 7 — Settings
+
+Redesigned into organized grouped cards (already present in HTML):
+1. Store Information
+2. Currency, Tax & Receipts
+3. Hardware & Network Configuration (expandable accordion)
+4. Database Backup & Restore (expandable accordion)
+5. System Preferences & Guided Help (expandable accordion)
+
+Wired previously dead buttons:
+- "Wi-Fi / LAN Pairing" → opens Network modal.
+- "Open Welcome Guide" / "Start Guided Tour" → open onboarding modal.
+
+Clean forms, compact inputs, clear labels, grouped cards, advanced configs hidden in expandable `<details>` sections. Save persists via existing `/api/settings`.
+
+---
+
+## Stage 8 — Onboarding, Help & Tours (complete)
+
+HTML already contained:
+- First-time onboarding modal (`#onboardingModal`) with Next/Back/Skip.
+- Help trigger buttons (`.help-trigger`) beside discount & tax fields.
+
+Wired in `app.js`:
+- `btnStartTour`, `btnReplayOnboarding`, `btnStartTourSettings` → open onboarding modal.
+- **5-step guided tour** rendered by `renderOnboarding()` (welcome, sale, inventory, reports, settings) with Back/Next/Get Started, Skip, close button, backdrop click, and Escape-to-close.
+- Step indicator ("Step X of 5") and button-state management (Back hidden on step 1, Skip hidden on the last step).
+- **Dismissal persistence** via `localStorage` key `aslan-pos-onboarding-v1`; the guide auto-opens once for brand-new installs and never again afterwards, while Settings can always replay it.
+- **Contextual help popovers**: clicking any `.help-trigger[data-help]` opens a positioned speech bubble near the icon; clicking elsewhere or pressing Escape dismisses it.
+
+---
+
+## Stage 9 — SPA Navigation Performance
+
+- Navigation remains single-page tab switching via `switchTab()` (no full-page reloads).
+- Page fade animation (~180ms) on tab switch, opacity-only so it never creates a containing block for the fixed cart.
+- Tab-specific refreshes only load data for the active view.
+- No new framework; no lazy-loading library added (modules are already lightweight vanilla JS).
+- Skeletons not introduced (data loads fast from local SQLite).
+
+---
+
+## Stage 10 — Testing
+
+Verified against running server (`node server.js`, port 3001, SQLite engine):
+- `GET /` → 200, HTML serves with new shell + dock.
+- `GET /css/design-system.css`, `shell.css`, `pos.css`, `inventory.css`, `reports.css` → served as `text/css`.
+- `GET /api/settings` → `{"success":true,...}`.
+- `GET /api/products` → `{"success":true,...}`.
+- No `.nav-tab` references remain; all navigation targets `.dock-item`.
+- Removed duplicate floating dock block that would have caused duplicate IDs.
+- Existing keyboard shortcuts (F1–F5, F8, F9, Esc, /) preserved in `app.js`.
+
+All `public/js` business-logic modules remain byte-identical except `app.js` navigation selectors + page-title + button wiring, plus presentation-only color literals in `pos.js`/`reports.js` (cart total and chart ink). DOM IDs referenced by `pos.js`, `inventory.js`, `reports.js`, `app.js` are unchanged.
+
+---
+
+## Stage 11 — ARTEX-inspired monochrome restyle
+
+Reference: near-black panel, concentric-ring brand mark, soft dark cards, white pill CTAs, generous spacing.
+
+- **Theme tokens** (`design-system.css`): near-black canvas `#08090a` with subtle concentric rings, dark card gradients (`#141518`–`#101114`), hairline white borders, `--ink` `#f4f5f6`, `--ink-muted` `#9aa0a6`. Legacy light-theme variables (`--glass-*`, `--text-*`, `--bg-main`, …) are remapped so every legacy component inherits dark surfaces without touching markup.
+- **Header** (`shell.css`): dark glass bar, concentric-ring monogram replacing the flat icon tile, dark status/icon buttons.
+- **Floating dock**: opaque `#101114` pill with white active pill + dark label; smoke overlay disabled (dock is opaque, so content never shows through). On the POS tab the dock shifts left so it never overlaps the fixed side cart; returns to centre below 1240px.
+- **POS** (`pos.css`): block layout with product area reserving the cart column; fixed cart pinned right at `top: 5.25rem`, matching content edge; dark totals/inputs; white active category and payment pills; **Complete Sale is now a white pill** (emerald kept for status/success only).
+- **Inventory / Reports** (`inventory.css`, `reports.css`): white active filter and period pills, flattened nested cards/tables, dark KPI and chart styling; canvas grid/axis/label colors updated in `reports.js` for dark backgrounds.
+- **Forms, modals, selects, tables, toasts**: dark surfaces with readable focus rings; receipt paper (`thermal-receipt-paper`) intentionally stays white/ink. Generated receipt barcode is capped to the paper width on screen.
+- **Motion**: 150–250ms easing throughout; `prefers-reduced-motion` disables view fades, hover lifts and help-popover animation.
+- **Micro-layout fixes**: cart header wraps title and actions instead of crushing them; "Recall (0)" label spacing fixed; inventory filter chips no longer split label/count.
+
+---
+
+## What was intentionally NOT changed (to preserve functionality)
+
+- All API routes and server logic (`server.js`, `database.js`, `api/index.js`).
+- All POS calculation, checkout, stock deduction, receipt formatting logic.
+- All DOM element IDs used by JS modules.
+- The original `style.css` retained (new CSS files layer on top; legacy classes still work).

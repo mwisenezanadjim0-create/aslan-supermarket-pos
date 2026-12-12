@@ -16,3 +16,8 @@ Thumbs.db
 # Vercel output
 .vercel
 aslan-pos-data.json
+
+# IDE & SQLite lock files
+.vs/
+supermarket.db-shm
+supermarket.db-wal

@@ -198,20 +198,23 @@
     if (invEmptyMessage) invEmptyMessage.style.display = 'none';
 
     invTableBody.innerHTML = filtered.map(p => {
+      const esc = window.Icons ? window.Icons.esc : (s => s);
+      const svg = window.Icons ? window.Icons.svg : (() => '');
+
       // Stock badge
-      let stockBadge = `<span class="badge badge-success">🟢 ${p.stock} ${p.unit}</span>`;
+      let stockBadge = `<span class="badge badge-success">${svg('dot', '', 10)} ${p.stock} ${esc(p.unit)}</span>`;
       if (p.stock <= 0) {
-        stockBadge = `<span class="badge badge-danger">🔴 Out of Stock (0)</span>`;
+        stockBadge = `<span class="badge badge-danger">${svg('dot', '', 10)} Out of Stock (0)</span>`;
       } else if (p.stock <= p.low_stock_threshold) {
-        stockBadge = `<span class="badge badge-warning">⚠️ Low: ${p.stock} ${p.unit}</span>`;
+        stockBadge = `<span class="badge badge-warning">${svg('alert-triangle', '', 12)} Low: ${p.stock} ${esc(p.unit)}</span>`;
       }
 
       // Expiry badge
-      let expiryBadge = `<span class="badge badge-info">📅 ${p.expiry_date}</span>`;
+      let expiryBadge = `<span class="badge badge-info">${svg('calendar', '', 12)} ${esc(p.expiry_date)}</span>`;
       if (p.expiry_status === 'expired') {
-        expiryBadge = `<span class="badge badge-danger" title="Expired ${Math.abs(p.days_to_expiry)} days ago">🔴 EXPIRED (${Math.abs(p.days_to_expiry)}d ago)</span>`;
+        expiryBadge = `<span class="badge badge-danger" title="Expired ${Math.abs(p.days_to_expiry)} days ago">${svg('alert-circle', '', 12)} EXPIRED (${Math.abs(p.days_to_expiry)}d ago)</span>`;
       } else if (p.expiry_status === 'expiring_soon') {
-        expiryBadge = `<span class="badge badge-warning" title="Expires in ${p.days_to_expiry} days">🟠 In ${p.days_to_expiry} days</span>`;
+        expiryBadge = `<span class="badge badge-warning" title="Expires in ${p.days_to_expiry} days">${svg('alert-triangle', '', 12)} In ${p.days_to_expiry} days</span>`;
       }
 
       const hasCost = p.cost_price > 0;
@@ -221,14 +224,14 @@
       return `
         <tr>
           <td>
-            <div style="font-family: var(--font-mono); font-weight: bold;">${p.barcode}</div>
-            <button class="btn btn-xs btn-outline" style="margin-top: 3px;" onclick="window.Inventory.printLabel(${p.id})">🏷️ Sticker</button>
+            <div style="font-family: var(--font-mono); font-weight: bold;">${esc(p.barcode)}</div>
+            <button class="btn btn-xs btn-outline" style="margin-top: 3px;" onclick="window.Inventory.printLabel(${p.id})">${svg('tag', '', 12)} Sticker</button>
           </td>
           <td>
-            <div style="font-weight: 700;">${p.name}</div>
-            <div class="text-muted" style="font-size: 0.75rem;">Supplier: ${p.supplier || 'N/A'}</div>
+            <div style="font-weight: 700;">${esc(p.name)}</div>
+            <div class="text-muted" style="font-size: 0.75rem;">Supplier: ${esc(p.supplier || 'N/A')}</div>
           </td>
-          <td><span class="badge badge-info">${p.category}</span></td>
+          <td><span class="badge badge-info">${esc(p.category)}</span></td>
           <td>
             <div><strong>${Math.round(p.selling_price).toLocaleString()} RWF</strong></div>
             <div class="text-muted" style="font-size: 0.75rem;">${costDisplay}</div>
@@ -239,12 +242,12 @@
           </td>
           <td>
             ${expiryBadge}
-            <div class="text-muted" style="font-size: 0.72rem; margin-top: 2px;">Date: ${p.expiry_date}</div>
+            <div class="text-muted" style="font-size: 0.72rem; margin-top: 2px;">Date: ${esc(p.expiry_date)}</div>
           </td>
           <td style="text-align: center;">
             <div style="display: flex; gap: 4px; justify-content: center;">
-              <button class="btn btn-xs btn-success" onclick="window.Inventory.openRestockModal(${p.id})" title="Add Stock">➕ Restock</button>
-              <button class="btn btn-xs btn-outline" onclick="window.Inventory.openEditModal(${p.id})" title="Edit Product">✏️ Edit</button>
+              <button class="btn btn-xs btn-success" onclick="window.Inventory.openRestockModal(${p.id})" title="Add Stock">${svg('plus', '', 12)} Restock</button>
+              <button class="btn btn-xs btn-outline" onclick="window.Inventory.openEditModal(${p.id})" title="Edit Product">${svg('edit', '', 12)} Edit</button>
               <button class="btn btn-xs btn-danger-outline" onclick="window.Inventory.deleteProduct(${p.id})" title="Delete">&times;</button>
             </div>
           </td>
@@ -262,7 +265,7 @@
     form.reset();
 
     if (prod) {
-      title.textContent = '✏️ Edit Product';
+      title.textContent = 'Edit Product';
       document.getElementById('prodFormId').value = prod.id;
       document.getElementById('prodFormBarcode').value = prod.barcode;
       document.getElementById('prodFormName').value = prod.name;
@@ -275,7 +278,7 @@
       document.getElementById('prodFormUnit').value = prod.unit;
       document.getElementById('prodFormExpiryDate').value = prod.expiry_date;
     } else {
-      title.textContent = '➕ Add New Product';
+      title.textContent = 'Add New Product';
       document.getElementById('prodFormId').value = '';
       // Default expiry date 3 months in future
       const defaultExp = new Date();

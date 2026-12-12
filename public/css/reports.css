@@ -1,0 +1,142 @@
+/* ===================================================================
+   REPORTS & SALES HISTORY — Dark premium financial dashboard
+   =================================================================== */
+
+.reports-container, .history-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+/* ── Stat grid ── */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1rem;
+}
+
+.stat-card {
+  background: var(--bg-card-gradient);
+  backdrop-filter: var(--bg-glass-blur);
+  -webkit-backdrop-filter: var(--bg-glass-blur);
+  border: 1px solid var(--bg-glass-border);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.1rem;
+  box-shadow: var(--shadow-card);
+}
+.stat-value {
+  font-size: 1.45rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  line-height: 1.1;
+  color: var(--ink-on-dark);
+}
+.stat-label {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+  margin-top: 0.22rem;
+}
+
+/* ── Chart card ── */
+.chart-card {
+  background: var(--bg-card-gradient);
+  backdrop-filter: var(--bg-glass-blur);
+  -webkit-backdrop-filter: var(--bg-glass-blur);
+  border: 1px solid var(--bg-glass-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.15rem 1.25rem 0.75rem 1.25rem;
+  flex-wrap: wrap;
+}
+.chart-header h3 {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--ink-on-dark);
+}
+.chart-subtitle {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  margin-top: 0.18rem;
+}
+.chart-period-tabs {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.chart-period-tabs .btn.active {
+  background: #ffffff;
+  color: #0a0a0a;
+  border-color: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+.chart-canvas-container { width: 100%; overflow: hidden; }
+.chart-legend {
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  padding: 0 1.25rem 1.1rem 1.25rem;
+}
+.legend-item { display: inline-flex; align-items: center; gap: 0.4rem; }
+.legend-color { width: 10px; height: 10px; border-radius: 3px; }
+.legend-blue { background: #c7cbd1; }
+.legend-green { background: var(--success); }
+
+/* ── Two-col breakdowns ── */
+.reports-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 0.9rem;
+}
+/* Nested tables inside cards sit flat — no double glass */
+.reports-two-col .table-responsive-card {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+/* ── History filter row ── */
+.history-filter-row {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.history-filter-row input { flex: 2; min-width: 220px; }
+
+/* ── Table ── */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+.data-table th {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  text-align: left;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--bg-glass-border);
+}
+.data-table td {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  vertical-align: middle;
+  color: var(--ink-on-dark);
+}
+.data-table tr:hover td { background: rgba(255, 255, 255, 0.04); }

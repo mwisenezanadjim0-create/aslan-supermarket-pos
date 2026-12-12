@@ -61,7 +61,9 @@
     const btnPrint = document.getElementById('btnPrintReport');
     if (btnPrint) {
       btnPrint.addEventListener('click', () => {
+        document.body.classList.add('printing-report');
         window.print();
+        setTimeout(() => document.body.classList.remove('printing-report'), 300);
       });
     }
 
@@ -154,7 +156,7 @@
     ctx.clearRect(0, 0, width, height);
 
     if (!items || items.length === 0) {
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = '#9aa0a6';
       ctx.font = '14px -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('No sales recorded for this period yet.', width / 2, height / 2);
@@ -171,9 +173,9 @@
 
     // Draw horizontal grid lines
     const gridLines = 4;
-    ctx.strokeStyle = '#e2e8f0';
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
     ctx.lineWidth = 1;
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#9aa0a6';
     ctx.font = '11px -apple-system, monospace';
     ctx.textAlign = 'right';
 
@@ -204,14 +206,14 @@
       const profitY = padding.top + chartH - profitH;
 
       // 1. Sales Bar (Blue)
-      ctx.fillStyle = '#3b82f6';
+      ctx.fillStyle = '#c7cbd1';
       ctx.beginPath();
       ctx.roundRect(centerX - barWidth - 2, salesY, barWidth, salesH, [4, 4, 0, 0]);
       ctx.fill();
 
       // Value label on top of sales bar
       if (salesH > 15) {
-        ctx.fillStyle = '#1e3a8a';
+        ctx.fillStyle = '#e5e7eb';
         ctx.font = '10px -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(`${Math.round(item.sales).toLocaleString()} RWF`, centerX - (barWidth / 2) - 2, salesY - 4);
@@ -223,16 +225,18 @@
       ctx.roundRect(centerX + 2, profitY, barWidth, profitH, [4, 4, 0, 0]);
       ctx.fill();
 
-      // Value label on top of profit bar
+      // Value label on top of profit bar. When revenue and profit are close,
+      // stagger this label upward so the two values never overlap.
       if (profitH > 15) {
-        ctx.fillStyle = '#065f46';
+        const stagger = Math.abs(salesY - profitY) < 12 ? 13 : 0;
+        ctx.fillStyle = '#6ee7b7';
         ctx.font = '10px -apple-system, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`${Math.round(item.profit).toLocaleString()} RWF`, centerX + (barWidth / 2) + 2, profitY - 4);
+        ctx.fillText(`${Math.round(item.profit).toLocaleString()} RWF`, centerX + (barWidth / 2) + 2, profitY - 4 - stagger);
       }
 
       // X-axis label
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = '#e5e7eb';
       ctx.font = '11px -apple-system, sans-serif';
       ctx.textAlign = 'center';
 
@@ -240,7 +244,7 @@
       if (label.length > 10) label = label.substring(5); // e.g. "11-08" from "2026-11-08"
 
       ctx.fillText(label, centerX, height - padding.bottom + 20);
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = '#9aa0a6';
       ctx.font = '9px -apple-system, sans-serif';
       ctx.fillText(`${item.order_count} orders`, centerX, height - padding.bottom + 34);
     });
@@ -266,8 +270,8 @@
             </td>
             <td><span class="badge badge-info">${item.category || 'General'}</span></td>
             <td style="text-align: center; font-weight: bold;">${item.units_sold}</td>
-            <td style="text-align: right; font-weight: bold; color: #1e40af;">${Math.round(item.total_revenue).toLocaleString()} RWF</td>
-            <td style="text-align: right; font-weight: bold; color: #047857;">${Math.round(item.total_profit).toLocaleString()} RWF</td>
+            <td style="text-align: right; font-weight: bold; color: #e5e7eb;">${Math.round(item.total_revenue).toLocaleString()} RWF</td>
+            <td style="text-align: right; font-weight: bold; color: #6ee7b7;">${Math.round(item.total_profit).toLocaleString()} RWF</td>
           </tr>
         `).join('');
       }
@@ -299,8 +303,8 @@
               <td style="text-align: right; font-weight: bold;">${Math.round(cat.total_revenue).toLocaleString()} RWF</td>
               <td>
                 <div style="display: flex; align-items: center; gap: 6px;">
-                  <div style="flex: 1; background: #e2e8f0; height: 8px; border-radius: 4px; overflow: hidden;">
-                    <div style="background: #3b82f6; width: ${pct}%; height: 100%;"></div>
+                  <div style="flex: 1; background: rgba(255,255,255,0.10); height: 8px; border-radius: 4px; overflow: hidden;">
+                    <div style="background: #10b981; width: ${pct}%; height: 100%;"></div>
                   </div>
                   <span style="font-size: 0.75rem; font-weight: bold; width: 32px;">${pct}%</span>
                 </div>

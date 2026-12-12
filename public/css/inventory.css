@@ -1,0 +1,122 @@
+/* ===================================================================
+   INVENTORY — Dark premium stock management
+   =================================================================== */
+
+.inventory-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.inventory-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.8rem;
+}
+
+.stat-card {
+  background: var(--bg-card-gradient);
+  backdrop-filter: var(--bg-glass-blur);
+  -webkit-backdrop-filter: var(--bg-glass-blur);
+  border: 1px solid var(--bg-glass-border);
+  border-radius: var(--radius-md);
+  padding: 1.1rem 1.25rem;
+  box-shadow: var(--shadow-card);
+}
+.stat-value {
+  font-size: 1.45rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  line-height: 1.1;
+  color: var(--ink-on-dark);
+}
+.stat-label {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+  margin-top: 0.22rem;
+}
+
+/* ── Controls ── */
+.inventory-controls-card {
+  padding: 1rem 1.25rem;
+  background: var(--bg-card-gradient);
+  backdrop-filter: var(--bg-glass-blur);
+  -webkit-backdrop-filter: var(--bg-glass-blur);
+  border: 1px solid var(--bg-glass-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.filter-tabs {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.filter-tab {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--bg-glass-border);
+  padding: 0.34rem 0.75rem;
+  border-radius: var(--radius-full);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: all var(--fast);
+}
+.filter-tab:hover { background: rgba(255, 255, 255, 0.10); color: var(--ink-on-dark); }
+.filter-tab.active {
+  background: #ffffff;
+  color: #0a0a0a;
+  border-color: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
+.inventory-search-row {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.inventory-search-row input { flex: 2; min-width: 200px; }
+.inventory-search-row select { flex: 1; min-width: 150px; }
+
+/* ── Table ── */
+#view-inventory .table-responsive-card {
+  overflow-x: auto;
+  max-height: 220px;
+  overflow-y: auto;
+}
+#view-inventory .table-responsive-card .empty-state { padding: 2rem 1rem; }
+/* Keep columns readable on tablets: scroll horizontally instead of
+   squeezing price/stock/expiry text into narrow wrapped stacks. */
+#inventoryTable { min-width: 860px; }
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+.data-table th {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  text-align: left;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--bg-glass-border);
+}
+.data-table td {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  vertical-align: middle;
+  color: var(--ink-on-dark);
+}
+.data-table tr:hover td { background: rgba(255, 255, 255, 0.04); }

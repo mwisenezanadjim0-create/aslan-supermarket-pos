@@ -1,0 +1,538 @@
+/* ===================================================================
+   SHELL — Dark header · Ring monogram · Floating dock · SPA workspace
+   =================================================================== */
+
+/* ── Header ── */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 2rem;
+  background: rgba(8, 9, 10, 0.76);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-bottom: 1px solid var(--bg-glass-border);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+/* Concentric ring monogram — the signature mark */
+.brand-logo {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #101113;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 0 0 5px rgba(255, 255, 255, 0.035),
+    0 0 0 10px rgba(255, 255, 255, 0.018);
+  flex-shrink: 0;
+}
+.brand-logo::after {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.brand-logo .icon-wrap { position: relative; z-index: 1; }
+
+.brand-text .brand-title,
+.brand-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.brand-text .brand-subtitle,
+.brand-subtitle {
+  font-size: 0.64rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-top: 0.18rem;
+}
+
+.header-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--bg-glass-border);
+}
+
+.header-page-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--bg-glass-border);
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-full);
+  margin-left: 0.35rem;
+  white-space: nowrap;
+}
+
+.header-actions,
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.icon-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  border: 1px solid var(--bg-glass-border);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--fast);
+}
+
+.icon-btn:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  transform: translateY(-1px);
+}
+.icon-btn:active { transform: translateY(0); }
+
+.badge-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--danger);
+  color: #0a0a0a;
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #0a0b0d;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--bg-glass-border);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: all var(--fast);
+}
+.status-pill:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16);
+}
+
+.header-clock {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding: 0.32rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--bg-glass-border);
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+}
+
+/* ── Floating Dock ── */
+.floating-dock-wrapper {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  pointer-events: none;
+}
+
+/* On the POS tab the fixed cart owns the right edge — centre the dock
+   in the remaining product area so the two never collide. */
+body:has(#view-pos.active) .floating-dock-wrapper {
+  left: calc(50% - 190px);
+}
+
+.floating-dock {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4rem;
+  /* Opaque shell: content scrolling behind the dock can never show through */
+  background: #101114;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-dock), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  position: relative;
+  z-index: 46;
+}
+
+.dock-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.44rem;
+  padding: 0.54rem 0.95rem;
+  border-radius: var(--radius-full);
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--fast), color var(--fast), transform var(--fast);
+  white-space: nowrap;
+}
+
+.dock-item:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dock-item.active {
+  background: #ffffff;
+  color: #0a0a0a;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.dock-item.active .dock-icon { transform: scale(1.05); }
+
+.dock-icon {
+  display: inline-flex;
+  align-items: center;
+  transition: transform var(--fast);
+}
+
+.dock-kbd {
+  font-size: 0.62rem;
+  font-family: var(--font-mono);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+
+.dock-item.active .dock-kbd {
+  background: rgba(0, 0, 0, 0.09);
+  color: #4b4f55;
+}
+
+.dock-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--warning);
+  color: #1a1204;
+  font-size: 0.66rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The dock is opaque, so no overlay is needed. Kept in the DOM for
+   backwards compatibility but disabled. */
+.dock-smoke { display: none; }
+
+/* ── SPA Workspace ── */
+.app-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+  padding: 1.75rem 2.5rem 8rem 2.5rem;
+}
+
+.tab-view {
+  display: none;
+}
+
+.tab-view.active {
+  display: block;
+  /* opacity-only fade: a transform would become the containing block for
+     the fixed cart panel and drag it out of the viewport position */
+  animation: viewFade var(--base) ease;
+  animation-fill-mode: none;
+}
+
+@keyframes viewFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ── Page header strip ── */
+.page-header-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+  flex-wrap: wrap;
+}
+.page-header-strip h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+.page-header-strip .sub {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin-top: 0.15rem;
+}
+
+.page-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+/* ── Stat / KPI Cards ── */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.9rem;
+}
+
+.stat-card {
+  background: var(--bg-card-gradient);
+  backdrop-filter: var(--bg-glass-blur);
+  -webkit-backdrop-filter: var(--bg-glass-blur);
+  border: 1px solid var(--bg-glass-border);
+  border-radius: var(--radius-md);
+  padding: 1.15rem 1.25rem;
+  box-shadow: var(--shadow-card);
+  transition: border-color var(--fast), transform var(--fast);
+}
+.stat-card:hover { border-color: rgba(255, 255, 255, 0.14); transform: translateY(-1px); }
+
+.stat-value {
+  font-size: 1.45rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  line-height: 1.1;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+.stat-label {
+  font-size: 0.71rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+  margin-top: 0.28rem;
+}
+
+/* ── Empty States ── */
+.empty-state {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--ink-muted);
+}
+.empty-icon {
+  margin-bottom: 0.6rem;
+  color: var(--ink-dim);
+}
+
+/* ── Helpers ── */
+.section-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.card-grid { display: grid; gap: 0.75rem; }
+.two-col { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+
+/* ── Responsive ── */
+@media (max-width: 1240px) {
+  /* Cart drops below the catalogue, so the dock can return to centre */
+  body:has(#view-pos.active) .floating-dock-wrapper { left: 50%; }
+}
+@media (max-width: 1200px) {
+  .app-main { padding: 1.5rem 1.75rem 7.5rem 1.75rem; }
+}
+@media (max-width: 1024px) {
+  .header-divider, .header-page-title { display: none; }
+  .app-main { padding: 1.25rem 1.25rem 7.25rem 1.25rem; max-width: 100%; }
+}
+@media (max-width: 720px) {
+  .app-header { padding: 0 1rem; height: 60px; }
+  .brand-logo { width: 36px; height: 36px; }
+  .brand-logo::after { inset: -10px; }
+  .brand-subtitle { display: none; }
+  .brand-title { font-size: 0.72rem; letter-spacing: 0.12em; }
+  .dock-label, .dock-kbd { display: none; }
+  .header-clock { display: none; }
+  .floating-dock-wrapper { bottom: 12px; }
+  .dock-item { padding: 0.55rem 0.85rem; }
+  .form-row { grid-template-columns: 1fr; }
+  .col-4, .col-6, .col-8 { grid-column: span 1; }
+  .stats-grid, .two-col { grid-template-columns: 1fr; }
+}
+
+/* ── Guided tour / onboarding ── */
+#onboardingModal .modal-box { max-width: 520px; }
+
+.onboarding-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.onboarding-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  color: #0b0c0e;
+  background: #ffffff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.onboarding-step h4 {
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  margin: 0;
+}
+
+.onboarding-step p {
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.onboarding-list {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.onboarding-list li {
+  position: relative;
+  padding-left: 1.6rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.onboarding-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.32rem;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.onboarding-list li::after {
+  content: "";
+  position: absolute;
+  left: 4.5px;
+  top: 0.55rem;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.onboarding-progress {
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+/* Contextual help speech bubble */
+.help-popover {
+  position: fixed;
+  z-index: 210;
+  max-width: 280px;
+  padding: 0.7rem 0.9rem;
+  border-radius: 14px;
+  background: #16171a;
+  color: var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  animation: helpPop 160ms ease;
+}
+
+@keyframes helpPop {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-view.active { animation: none; }
+  .help-popover { animation: none; }
+}

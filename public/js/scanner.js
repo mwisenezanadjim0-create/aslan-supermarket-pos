@@ -203,7 +203,8 @@
               lastScannedTime = now;
               const cleaned = cleanBarcode(rawVal);
               if (feedbackElem) {
-                feedbackElem.innerHTML = `<span class="text-success">✅ Scanned: ${cleaned}</span>`;
+                const svg = window.Icons ? window.Icons.svg : (() => '');
+                feedbackElem.innerHTML = `<span class="text-success">${svg('check-circle', '', 14)} Scanned: ${window.Icons ? window.Icons.esc(cleaned) : cleaned}</span>`;
               }
               handleSuccessfulScan(cleaned, 'Camera Scanner', 0);
               if (typeof onSuccess === 'function') onSuccess(cleaned);

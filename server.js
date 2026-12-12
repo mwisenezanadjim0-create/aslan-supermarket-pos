@@ -2,7 +2,6 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const url = require('node:url');
 const os = require('node:os');
 const { getDb } = require('./database');
 
@@ -74,18 +73,26 @@ function parseJsonBody(req) {
 }
 
 function serveStatic(req, res, pathname) {
-  let safePath = pathname === '/' ? '/index.html' : pathname;
-  let filePath = path.join(PUBLIC_DIR, safePath);
+  const safePath = pathname === '/' ? '/index.html' : pathname;
+  const normalizedRel = path.normalize(safePath).replace(/^(\.\.[/\\])+/, '');
+  let filePath = path.resolve(PUBLIC_DIR, '.' + path.sep + normalizedRel);
+
+  // Prevent path traversal outside PUBLIC_DIR / __dirname
+  const resolvedPublic = path.resolve(PUBLIC_DIR);
+  const resolvedRoot = path.resolve(__dirname);
+  if (!filePath.startsWith(resolvedPublic)) {
+    filePath = path.join(resolvedPublic, 'index.html');
+  }
 
   // Check in public/ first, then in root directory
   if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-    const rootPath = path.join(__dirname, safePath);
-    if (fs.existsSync(rootPath) && fs.statSync(rootPath).isFile()) {
+    const rootPath = path.resolve(resolvedRoot, '.' + path.sep + normalizedRel);
+    if (rootPath.startsWith(resolvedRoot) && fs.existsSync(rootPath) && fs.statSync(rootPath).isFile()) {
       filePath = rootPath;
     } else {
-      filePath = path.join(PUBLIC_DIR, 'index.html');
+      filePath = path.join(resolvedPublic, 'index.html');
       if (!fs.existsSync(filePath)) {
-        filePath = path.join(__dirname, 'index.html');
+        filePath = path.join(resolvedRoot, 'index.html');
       }
     }
   }
@@ -107,14 +114,16 @@ function serveStatic(req, res, pathname) {
 }
 
 async function handleRequest(req, res) {
-  const parsedUrl = url.parse(req.url, true);
+  const parsedUrlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const queryParams = Object.fromEntries(parsedUrlObj.searchParams.entries());
+  const parsedUrl = { pathname: parsedUrlObj.pathname, query: queryParams };
   let pathname = parsedUrl.pathname;
 
   // On Vercel Serverless rewrites, extract the original request path from headers if needed
   if (pathname === '/api' || pathname === '/api/index.js' || pathname === '/api/' || pathname === '/api/index') {
     const matched = req.headers['x-matched-path'] || req.headers['x-vercel-matched-path'] || req.headers['x-forwarded-uri'] || req.headers['x-original-url'];
     if (matched) {
-      pathname = url.parse(matched).pathname;
+      pathname = new URL(matched, 'http://localhost').pathname;
     }
   }
 
@@ -332,7 +341,7 @@ async function handleRequest(req, res) {
         return sendJson(res, 200, { success: true, message: 'Product deleted' });
       }
 
-      // 7. POST /api/orders - Checkout / Process Sale
+      // 7. POST /api/orders - Checkout / Process Sale (Transactional & Server-Validated)
       if (pathname === '/api/orders' && method === 'POST') {
         const body = await parseJsonBody(req);
         const { items, discount = 0, tax = 0, payment_method = 'Cash', amount_paid = 0, customer_name = 'Walk-in Customer', cashier_name = 'Cashier 1' } = body;
@@ -341,102 +350,139 @@ async function handleRequest(req, res) {
           return sendJson(res, 400, { success: false, message: 'Cart cannot be empty' });
         }
 
-        // Validate stock for all items
+        // Validate quantities before entering transaction
         for (const item of items) {
-          const prod = await db.prepare('SELECT id, name, stock FROM products WHERE id = ?').get(item.id);
-          if (!prod) {
-            return sendJson(res, 400, { success: false, message: `Product "${item.name}" no longer exists in inventory.` });
-          }
-          if (prod.stock < item.quantity) {
-            return sendJson(res, 400, { success: false, message: `Insufficient stock for "${prod.name}". Only ${prod.stock} remaining!` });
+          const qty = Number(item.quantity);
+          if (!item.id || !Number.isInteger(qty) || qty <= 0) {
+            return sendJson(res, 400, { success: false, message: `Invalid quantity for "${item.name || item.id}". Quantity must be a positive integer.` });
           }
         }
 
-        // Calculate totals
-        let subtotal = 0;
-        let costTotal = 0;
-        for (const item of items) {
-          subtotal += item.selling_price * item.quantity;
-          costTotal += item.cost_price * item.quantity;
+        const discInput = Number(discount);
+        const taxInput = Number(tax);
+        const paidInput = Number(amount_paid);
+        if (!Number.isFinite(discInput) || discInput < 0 || !Number.isFinite(taxInput) || taxInput < 0 || !Number.isFinite(paidInput) || paidInput < 0) {
+          return sendJson(res, 400, { success: false, message: 'Invalid discount, tax, or payment amount.' });
         }
 
-        subtotal = Math.round(subtotal * 100) / 100;
-        costTotal = Math.round(costTotal * 100) / 100;
-        const disc = Math.round(Number(discount) * 100) / 100;
-        const taxable = Math.max(0, subtotal - disc);
-        const taxVal = Math.round(Number(tax) * 100) / 100;
-        const total = Math.round((taxable + taxVal) * 100) / 100;
+        const created = await db.withTransaction(async (tx) => {
+          const resolvedItems = [];
+          let subtotal = 0;
+          let costTotal = 0;
 
-        const paid = Math.round(Number(amount_paid) * 100) / 100;
-        const changeDue = Math.max(0, Math.round((paid - total) * 100) / 100);
+          // Fetch authoritative prices & atomically deduct stock
+          for (const item of items) {
+            const qty = Number(item.quantity);
+            const prod = await tx.prepare('SELECT id, barcode, name, category, cost_price, selling_price, stock FROM products WHERE id = ?').get(item.id);
+            if (!prod) {
+              const err = new Error(`Product "${item.name || item.id}" no longer exists in inventory.`);
+              err.statusCode = 400;
+              throw err;
+            }
+            if (prod.stock < qty) {
+              const err = new Error(`Insufficient stock for "${prod.name}". Only ${prod.stock} remaining!`);
+              err.statusCode = 400;
+              throw err;
+            }
 
-        // Generate receipt number REC-YYYYMMDD-XXXX
-        const todayStr = new Date().toISOString().split('T')[0].replace(/-/g, '');
-        const countToday = await db.prepare("SELECT COUNT(*) as count FROM orders WHERE receipt_no LIKE ?").get(`REC-${todayStr}-%`);
-        const nextNum = String((countToday?.count || 0) + 1).padStart(4, '0');
-        const receiptNo = `REC-${todayStr}-${nextNum}`;
+            const deductRes = await tx.prepare(`
+              UPDATE products
+              SET stock = stock - ?, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND stock >= ?
+            `).run(qty, prod.id, qty);
 
-        // Insert order
-        const insertOrder = db.prepare(`
-          INSERT INTO orders (receipt_no, cashier_name, customer_name, subtotal, discount, tax, total, cost_total, payment_method, amount_paid, change_due, status)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed')
-        `);
+            if (!deductRes || deductRes.changes === 0) {
+              const err = new Error(`Insufficient stock for "${prod.name}" (concurrent checkout).`);
+              err.statusCode = 409;
+              throw err;
+            }
 
-        const orderResult = await insertOrder.run(
-          receiptNo,
-          cashier_name,
-          customer_name,
-          subtotal,
-          disc,
-          taxVal,
-          total,
-          costTotal,
-          payment_method,
-          paid,
-          changeDue
-        );
+            const unitPrice = Number(prod.selling_price);
+            const costPrice = Number(prod.cost_price) || 0;
+            const itemTotal = Math.round(unitPrice * qty * 100) / 100;
+            subtotal += unitPrice * qty;
+            costTotal += costPrice * qty;
 
-        const orderId = orderResult.lastInsertRowid;
+            resolvedItems.push({
+              id: prod.id,
+              barcode: prod.barcode,
+              name: prod.name,
+              category: prod.category || 'General',
+              cost_price: costPrice,
+              selling_price: unitPrice,
+              quantity: qty,
+              total_price: itemTotal
+            });
+          }
 
-        // Insert order items & deduct stock
-        const insertOrderItem = db.prepare(`
-          INSERT INTO order_items (order_id, product_id, barcode, product_name, category, cost_price, unit_price, quantity, total_price)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
+          subtotal = Math.round(subtotal * 100) / 100;
+          costTotal = Math.round(costTotal * 100) / 100;
+          const disc = Math.min(subtotal, Math.round(discInput * 100) / 100);
+          const taxable = Math.max(0, subtotal - disc);
+          const taxVal = Math.round(taxInput * 100) / 100;
+          const total = Math.round((taxable + taxVal) * 100) / 100;
 
-        const deductStock = db.prepare(`
-          UPDATE products
-          SET stock = stock - ?, updated_at = CURRENT_TIMESTAMP
-          WHERE id = ?
-        `);
+          const paid = Math.round(paidInput * 100) / 100;
+          const changeDue = Math.max(0, Math.round((paid - total) * 100) / 100);
 
-        for (const item of items) {
-          const itemTotal = Math.round(item.selling_price * item.quantity * 100) / 100;
-          await insertOrderItem.run(
-            orderId,
-            item.id,
-            item.barcode,
-            item.name,
-            item.category || 'General',
-            item.cost_price || 0,
-            item.selling_price,
-            item.quantity,
-            itemTotal
+          // Generate monotonic receipt number REC-YYYYMMDD-XXXX
+          const todayStr = new Date().toISOString().split('T')[0].replace(/-/g, '');
+          const lastToday = await tx.prepare('SELECT MAX(receipt_no) as last_no FROM orders WHERE receipt_no LIKE ?').get(`REC-${todayStr}-%`);
+          let seq = 1;
+          if (lastToday && lastToday.last_no) {
+            const parts = String(lastToday.last_no).split('-');
+            const lastSeq = parseInt(parts[2], 10);
+            if (!Number.isNaN(lastSeq)) seq = lastSeq + 1;
+          }
+          const receiptNo = `REC-${todayStr}-${String(seq).padStart(4, '0')}`;
+
+          const orderResult = await tx.prepare(`
+            INSERT INTO orders (receipt_no, cashier_name, customer_name, subtotal, discount, tax, total, cost_total, payment_method, amount_paid, change_due, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed')
+          `).run(
+            receiptNo,
+            String(cashier_name || 'Cashier 1').slice(0, 64),
+            String(customer_name || 'Walk-in Customer').slice(0, 100),
+            subtotal,
+            disc,
+            taxVal,
+            total,
+            costTotal,
+            String(payment_method || 'Cash').slice(0, 32),
+            paid,
+            changeDue
           );
-          await deductStock.run(item.quantity, item.id);
-        }
 
-        // Return order with receipt information
-        const createdOrder = await db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
-        const orderItems = await db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(orderId);
+          const orderId = orderResult.lastInsertRowid;
+
+          const insertOrderItem = tx.prepare(`
+            INSERT INTO order_items (order_id, product_id, barcode, product_name, category, cost_price, unit_price, quantity, total_price)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `);
+
+          for (const item of resolvedItems) {
+            await insertOrderItem.run(
+              orderId,
+              item.id,
+              item.barcode,
+              item.name,
+              item.category,
+              item.cost_price,
+              item.selling_price,
+              item.quantity,
+              item.total_price
+            );
+          }
+
+          const createdOrder = await tx.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
+          const orderItems = await tx.prepare('SELECT * FROM order_items WHERE order_id = ?').all(orderId);
+          return { ...createdOrder, items: orderItems };
+        });
 
         return sendJson(res, 201, {
           success: true,
           message: 'Sale completed successfully!',
-          order: {
-            ...createdOrder,
-            items: orderItems
-          }
+          order: created
         });
       }
 
@@ -446,7 +492,12 @@ async function handleRequest(req, res) {
         const fromDate = parsedUrl.query.from;
         const toDate = parsedUrl.query.to;
 
-        let query = 'SELECT * FROM orders WHERE 1=1';
+        let query = `
+          SELECT orders.*,
+            COALESCE((SELECT SUM(quantity) FROM order_items WHERE order_id = orders.id), 0) as items_count
+          FROM orders
+          WHERE 1=1
+        `;
         const params = [];
 
         if (fromDate) {
@@ -547,6 +598,70 @@ async function handleRequest(req, res) {
             yearly,
             inventory
           }
+        });
+      }
+
+      // 10b. GET /api/dashboard - Range-filtered KPIs and hourly sales breakdown
+      if (pathname === '/api/dashboard' && method === 'GET') {
+        const fromDate = parsedUrl.query.from || new Date().toISOString().split('T')[0];
+        const toDate = parsedUrl.query.to || fromDate;
+
+        const rangeOrders = await db.prepare(`
+          SELECT id, receipt_no, customer_name, total, status, created_at
+          FROM orders
+          WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)
+        `).all(fromDate, toDate);
+
+        const allTimeTotals = await db.prepare(`
+          SELECT COUNT(*) as total_orders FROM orders
+        `).get();
+
+        let totalSales = 0;
+        let completedCount = 0;
+        let pendingCount = 0;
+        let cancelledCount = 0;
+        const customerSet = new Set();
+        const hourly = Array.from({ length: 24 }, (_, h) => ({ hour: h, sales: 0, orders: 0 }));
+
+        for (const o of rangeOrders) {
+          const st = String(o.status || 'completed').toLowerCase();
+          if (st === 'completed') {
+            completedCount++;
+            totalSales += Number(o.total) || 0;
+            const dt = new Date(String(o.created_at).replace(' ', 'T'));
+            const hr = Number.isNaN(dt.getTime()) ? 0 : dt.getHours();
+            if (hourly[hr]) {
+              hourly[hr].sales += Number(o.total) || 0;
+              hourly[hr].orders += 1;
+            }
+          } else if (st === 'pending') {
+            pendingCount++;
+          } else {
+            cancelledCount++;
+          }
+          const cust = (o.customer_name || '').trim();
+          if (cust && cust.toLowerCase() !== 'walk-in customer') {
+            customerSet.add(cust.toLowerCase());
+          }
+        }
+
+        const totalRangeOrders = rangeOrders.length;
+        const uniqueCustomers = customerSet.size || (totalRangeOrders > 0 ? 1 : 0);
+
+        return sendJson(res, 200, {
+          success: true,
+          from: fromDate,
+          to: toDate,
+          kpis: {
+            total_sales: Math.round(totalSales),
+            total_orders: totalRangeOrders,
+            completed_orders: completedCount,
+            pending_orders: pendingCount,
+            cancelled_orders: cancelledCount,
+            all_time_orders: Number(allTimeTotals?.total_orders || 0),
+            unique_customers: uniqueCustomers
+          },
+          hourly
         });
       }
 
@@ -754,7 +869,9 @@ async function handleRequest(req, res) {
       return sendJson(res, 404, { success: false, message: 'API route not found' });
     } catch (err) {
       console.error('API Error:', err);
-      return sendJson(res, 500, { success: false, message: err.message });
+      const status = err.statusCode || 500;
+      const safeMsg = status < 500 ? err.message : 'Internal server error. Please check server logs.';
+      return sendJson(res, status, { success: false, message: safeMsg });
     }
   }
 

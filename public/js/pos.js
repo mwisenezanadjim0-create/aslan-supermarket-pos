@@ -53,9 +53,14 @@
     loadProducts();
   }
 
+  function getTaxRate() {
+    const parsed = parseFloat(storeSettings.tax_rate);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 18.0;
+  }
+
   function setSettings(settings) {
     storeSettings = settings || {};
-    const taxRate = parseFloat(storeSettings.tax_rate) || 5.0;
+    const taxRate = getTaxRate();
     if (cartTaxRateDisplay) cartTaxRateDisplay.textContent = `${taxRate}%`;
     calculateTotals();
   }
@@ -139,6 +144,16 @@
 
     const btnRecallCart = document.getElementById('btnRecallCart');
     if (btnRecallCart) btnRecallCart.addEventListener('click', openRecallModal);
+
+    const btnQuickAdd = document.getElementById('btnQuickAddProduct');
+    if (btnQuickAdd) {
+      btnQuickAdd.addEventListener('click', () => {
+        if (window.App && window.App.switchTab) window.App.switchTab('inventory');
+        if (window.Inventory && window.Inventory.openAddModalWithBarcode) {
+          window.Inventory.openAddModalWithBarcode(searchInput ? searchInput.value.trim() : '');
+        }
+      });
+    }
   }
 
   // Fetch products from server
@@ -199,27 +214,30 @@
 
     if (noProductsMsg) noProductsMsg.style.display = 'none';
 
+    const esc = window.Icons ? window.Icons.esc : (s => s);
+    const svg = window.Icons ? window.Icons.svg : (() => '');
+
     productsGrid.innerHTML = filtered.map(prod => {
       // Stock status badge
       let stockBadgeClass = 'badge-stock-ok';
-      let stockBadgeText = `🟢 ${prod.stock} in stock`;
+      let stockBadgeText = `${svg('dot', '', 10)} ${prod.stock} in stock`;
       if (prod.stock <= 0) {
         stockBadgeClass = 'badge-stock-out';
-        stockBadgeText = `🔴 Out of stock`;
+        stockBadgeText = `${svg('dot', '', 10)} Out of stock`;
       } else if (prod.stock <= prod.low_stock_threshold) {
         stockBadgeClass = 'badge-stock-low';
-        stockBadgeText = `⚠️ Low stock: ${prod.stock} left`;
+        stockBadgeText = `${svg('alert-triangle', '', 11)} Low stock: ${prod.stock} left`;
       }
 
       // Expiry status badge
       let expiryBadgeClass = 'badge-expiry-fresh';
-      let expiryBadgeText = `Exp: ${prod.expiry_date}`;
+      let expiryBadgeText = `Exp: ${esc(prod.expiry_date)}`;
       if (prod.expiry_status === 'expired') {
         expiryBadgeClass = 'badge-expiry-expired';
-        expiryBadgeText = `🔴 EXPIRED (${Math.abs(prod.days_to_expiry)}d ago)`;
+        expiryBadgeText = `${svg('alert-circle', '', 11)} EXPIRED (${Math.abs(prod.days_to_expiry)}d ago)`;
       } else if (prod.expiry_status === 'expiring_soon') {
         expiryBadgeClass = 'badge-expiry-soon';
-        expiryBadgeText = `🟠 Expires in ${prod.days_to_expiry}d`;
+        expiryBadgeText = `${svg('alert-triangle', '', 11)} Expires in ${prod.days_to_expiry}d`;
       }
 
       const cardClasses = [
@@ -232,10 +250,10 @@
         <div class="${cardClasses}" data-id="${prod.id}">
           <div>
             <div class="prod-card-top">
-              <span class="prod-category-tag">${prod.category}</span>
-              <span class="prod-barcode-tag">#${prod.barcode}</span>
+              <span class="prod-category-tag">${esc(prod.category)}</span>
+              <span class="prod-barcode-tag">#${esc(prod.barcode)}</span>
             </div>
-            <div class="prod-name" title="${prod.name}">${prod.name}</div>
+            <div class="prod-name" title="${esc(prod.name)}">${esc(prod.name)}</div>
             <div class="prod-card-meta">
               <span class="meta-badge ${stockBadgeClass}">${stockBadgeText}</span>
               <span class="meta-badge ${expiryBadgeClass}">${expiryBadgeText}</span>
@@ -244,7 +262,7 @@
           <div class="prod-card-bottom">
             <div>
               <span class="prod-price">${formatMoney(prod.selling_price)}</span>
-              <span class="prod-unit">/${prod.unit}</span>
+              <span class="prod-unit">/${esc(prod.unit)}</span>
             </div>
             <button class="btn-add-card" title="Add to cart" ${prod.stock <= 0 ? 'disabled' : ''}>+</button>
           </div>
@@ -296,7 +314,7 @@
       if (searchInput) searchInput.focus();
     } else {
       if (window.App && window.App.playSound) window.App.playSound('error');
-      const addNow = confirm(`⚠️ Product with barcode "${code}" is not in the system.\nWould you like to add this product now?`);
+      const addNow = confirm(`Product with barcode "${code}" is not in the system.\nWould you like to add this product now?`);
       if (addNow) {
         if (window.Inventory && window.Inventory.openAddModalWithBarcode) {
           window.Inventory.openAddModalWithBarcode(code);
@@ -310,14 +328,14 @@
     // 1. Check out of stock
     if (prod.stock <= 0) {
       if (window.App && window.App.playSound) window.App.playSound('error');
-      alert(`⚠️ Cannot add "${prod.name}": Out of Stock (0 remaining)!`);
+      alert(`Cannot add "${prod.name}": Out of Stock (0 remaining)!`);
       return;
     }
 
     // 2. Check if product is expired -> warn cashier!
     if (prod.expiry_status === 'expired') {
       if (window.App && window.App.playSound) window.App.playSound('warning');
-      const proceed = confirm(`⚠️ WARNING: "${prod.name}" EXPIRED on ${prod.expiry_date} (${Math.abs(prod.days_to_expiry)} days ago)!\n\nDo you still wish to add it to the cart?`);
+      const proceed = confirm(`WARNING: "${prod.name}" EXPIRED on ${prod.expiry_date} (${Math.abs(prod.days_to_expiry)} days ago)!\n\nDo you still wish to add it to the cart?`);
       if (!proceed) return;
     } else if (prod.expiry_status === 'expiring_soon') {
       // Gentle notification for soon expiring
@@ -329,7 +347,7 @@
     if (existing) {
       if (existing.quantity + 1 > prod.stock) {
         if (window.App && window.App.playSound) window.App.playSound('error');
-        alert(`⚠️ Cannot add more: Only ${prod.stock} units available in stock!`);
+        alert(`Cannot add more: Only ${prod.stock} units available in stock!`);
         return;
       }
       existing.quantity += 1;
@@ -443,7 +461,7 @@
             </div>
           </td>
           <td style="text-align: right; font-weight: 600;">${formatMoney(item.selling_price)}</td>
-          <td style="text-align: right; font-weight: 800; color: #064e3b;">${formatMoney(rowTotal)}</td>
+          <td style="text-align: right; font-weight: 800; color: #6ee7b7;">${formatMoney(rowTotal)}</td>
           <td style="text-align: center;">
             <button class="btn-remove-item" onclick="window.POS.removeItem(${idx})" title="Remove item">&times;</button>
           </td>
@@ -474,7 +492,7 @@
     discount = Math.min(subtotal, Math.max(0, discount));
 
     const taxableAmount = Math.max(0, subtotal - discount);
-    const taxRate = parseFloat(storeSettings.tax_rate) || 18.0;
+    const taxRate = getTaxRate();
     const tax = (taxableAmount * taxRate) / 100;
     const grandTotal = taxableAmount + tax;
 
@@ -499,7 +517,7 @@
     discount = Math.min(subtotal, Math.max(0, discount));
 
     const taxable = Math.max(0, subtotal - discount);
-    const taxRate = parseFloat(storeSettings.tax_rate) || 18.0;
+    const taxRate = getTaxRate();
     const tax = (taxable * taxRate) / 100;
     return taxable + tax;
   }
@@ -530,7 +548,7 @@
   // Complete checkout sale and trigger thermal receipt
   async function completeSale() {
     if (cart.length === 0) {
-      alert('🛒 Cart is empty! Add products first.');
+      alert('Cart is empty! Add products first.');
       return;
     }
 
@@ -539,7 +557,7 @@
 
     if (activePaymentMethod === 'Cash') {
       if (amountPaid < grandTotal) {
-        const proceed = confirm(`⚠️ Amount tendered (${formatMoney(amountPaid)}) is less than total due (${formatMoney(grandTotal)}).\nSet amount paid to exact total (${formatMoney(grandTotal)})?`);
+        const proceed = confirm(`Amount tendered (${formatMoney(amountPaid)}) is less than total due (${formatMoney(grandTotal)}).\nSet amount paid to exact total (${formatMoney(grandTotal)})?`);
         if (proceed) {
           amountPaid = grandTotal;
           if (cashTenderInput) cashTenderInput.value = Math.round(grandTotal);
@@ -561,7 +579,7 @@
     else discount = discVal;
     discount = Math.min(subtotal, Math.max(0, discount));
 
-    const taxRate = parseFloat(storeSettings.tax_rate) || 5.0;
+    const taxRate = getTaxRate();
     const tax = ((subtotal - discount) * taxRate) / 100;
 
     const customerInput = document.getElementById('cartCustomerName');
@@ -585,6 +603,7 @@
       cashier_name: 'Cashier 1'
     };
 
+    const completeSaleHtml = btnCompleteSale.innerHTML;
     try {
       btnCompleteSale.disabled = true;
       btnCompleteSale.textContent = 'Processing...';
@@ -597,9 +616,9 @@
 
       const data = await res.json();
       if (!data.success) {
-        alert(`❌ Checkout Failed: ${data.message}`);
+        alert(`Checkout Failed: ${data.message}`);
         btnCompleteSale.disabled = false;
-        btnCompleteSale.innerHTML = '<span class="btn-icon">✅</span><span>COMPLETE SALE & PRINT (F9)</span>';
+        btnCompleteSale.innerHTML = completeSaleHtml;
         return;
       }
 
@@ -630,7 +649,7 @@
       alert('Error communicating with POS server.');
     } finally {
       btnCompleteSale.disabled = false;
-      btnCompleteSale.innerHTML = '<span class="btn-icon">✅</span><span>COMPLETE SALE & PRINT (F9)</span>';
+      btnCompleteSale.innerHTML = completeSaleHtml;
     }
   }
 
@@ -715,6 +734,7 @@
     removeItem: removeFromCart,
     clearCart,
     completeSale,
+    holdCart: holdCurrentCart,
     recallCart
   };
 })(window);
