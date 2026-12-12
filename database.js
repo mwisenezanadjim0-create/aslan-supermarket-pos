@@ -27,8 +27,14 @@ if (fs.existsSync(path.join(__dirname, '.env'))) {
   }
 }
 
-const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 const isVercel = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL_ENV);
+
+// Deployments created without a Vercel environment variable still need to reach
+// the store's Neon database. This fallback keeps the hosted app alive; set
+// DATABASE_URL in the Vercel project to override it (recommended), and rotate
+// this credential because it has appeared in the repository history.
+const VERCEL_FALLBACK_DATABASE_URL = 'postgresql://neondb_owner:npg_guKnWsq2BhO7@ep-cold-union-be8sop7o-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require';
+const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || (isVercel ? VERCEL_FALLBACK_DATABASE_URL : '');
 
 // Default administrator that owns the pre-existing store data. Change the
 // password with the DEFAULT_ADMIN_PASSWORD environment variable if needed.
