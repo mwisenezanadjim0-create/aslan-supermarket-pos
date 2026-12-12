@@ -60,7 +60,7 @@
   cursor: pointer;
   transition: all var(--fast);
 }
-.cat-pill:hover { background: rgba(255, 255, 255, 0.10); color: var(--ink-on-dark); }
+.cat-pill:hover { background: rgba(21, 21, 21, 0.06); color: var(--ink); }
 .cat-pill.active {
   background: #ffffff;
   color: #0a0a0a;
@@ -89,10 +89,10 @@
 }
 .pos-product-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: rgba(21, 21, 21, 0.14);
   box-shadow: var(--shadow-md);
 }
-.pos-product-card:hover .prod-price { color: #ffffff; }
+.pos-product-card:hover .prod-price { color: var(--primary); }
 .pos-product-card.out-of-stock {
   opacity: 0.6;
   cursor: not-allowed;
@@ -124,7 +124,7 @@
 .prod-name {
   font-size: 0.88rem;
   font-weight: 700;
-  color: var(--ink-on-dark);
+  color: var(--ink);
   line-height: 1.25;
   margin-bottom: 0.3rem;
 }
@@ -213,7 +213,7 @@
 .cart-header-title h2 {
   font-size: 0.98rem;
   font-weight: 700;
-  color: var(--ink-on-dark);
+  color: var(--ink);
   white-space: nowrap;
 }
 .cart-header-title .badge { white-space: nowrap; }
@@ -230,7 +230,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.5rem 1rem;
-  background: rgba(255, 255, 255, 0.04);
+  background: #f7f7fa;
   border-bottom: 1px solid var(--bg-glass-border);
   font-size: 0.74rem;
 }
@@ -248,7 +248,7 @@
   background: transparent;
   font-size: 0.78rem;
   font-weight: 700;
-  color: var(--ink-on-dark);
+  color: var(--ink);
   padding: 2px 6px;
   border-radius: 4px;
   width: 140px;
@@ -276,14 +276,24 @@
 }
 .cart-table td {
   padding: 0.55rem 0.25rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid #f1f1f5;
   vertical-align: middle;
-  color: var(--ink-on-dark);
+  color: var(--ink);
 }
 .cart-item-name {
   font-weight: 700;
-  color: var(--ink-on-dark);
+  color: var(--ink);
 }
+/* Keep unit price and line total on one line inside the narrow cart */
+#cartTableBody td:nth-child(3),
+#cartTableBody td:nth-child(4) {
+  white-space: nowrap;
+}
+#cartTableBody td:nth-child(3) {
+  font-size: 0.76rem;
+  padding-right: 0.45rem;
+}
+#cartTableBody td:nth-child(4) { padding-left: 0.35rem; }
 .cart-item-meta {
   font-size: 0.68rem;
   color: var(--ink-muted);
@@ -307,9 +317,9 @@
   cursor: pointer;
   color: var(--ink-muted);
 }
-.qty-btn:hover { background: rgba(255, 255, 255, 0.09); color: #ffffff; }
+.qty-btn:hover { background: var(--bg-surface); color: var(--ink); }
 .qty-input {
-  width: 36px;
+  width: 30px;
   text-align: center;
   border: none;
   background: transparent;
@@ -318,7 +328,7 @@
   font-weight: 700;
   font-family: var(--font-mono);
 }
-.qty-input:focus { outline: none; background: rgba(255, 255, 255, 0.08); border-radius: 4px; }
+.qty-input:focus { outline: none; background: #f2f2f6; border-radius: 4px; }
 .btn-remove-item {
   width: 24px;
   height: 24px;
@@ -345,7 +355,7 @@
 /* ── Summary & Totals ── */
 .cart-summary-box {
   padding: 0.85rem 1rem;
-  background: rgba(255, 255, 255, 0.04);
+  background: #f7f7fa;
   border-top: 1px solid var(--bg-glass-border);
 }
 .summary-line {
@@ -359,7 +369,7 @@
 .summary-val {
   font-weight: 700;
   font-family: var(--font-mono);
-  color: var(--ink-on-dark);
+  color: var(--ink);
 }
 .grand-total-line {
   margin-top: 0.5rem;
@@ -372,7 +382,7 @@
 .grand-total-val {
   font-size: 1.5rem;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--ink);
   font-family: var(--font-mono);
   letter-spacing: -0.02em;
 }
@@ -390,7 +400,7 @@
 .pm-tab {
   flex: 1;
   padding: 0.48rem 0.3rem;
-  background: rgba(255, 255, 255, 0.04);
+  background: #f7f7fa;
   border: 1px solid var(--bg-glass-border);
   border-radius: var(--radius-sm);
   font-size: 0.78rem;
@@ -409,7 +419,7 @@
   border-color: #ffffff;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
-.pm-tab:hover:not(.active) { background: rgba(255, 255, 255, 0.08); color: var(--ink-on-dark); }
+.pm-tab:hover:not(.active) { background: rgba(21, 21, 21, 0.05); color: var(--ink); }
 
 .cash-tender-box { margin-bottom: 0.75rem; }
 .quick-cash-buttons {
@@ -420,14 +430,14 @@
 .btn-cash {
   flex: 1;
   padding: 0.36rem 0.2rem;
-  background: rgba(255, 255, 255, 0.04);
+  background: #f7f7fa;
   border: 1px solid var(--bg-glass-border);
   border-radius: var(--radius-sm);
   font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
   transition: all var(--fast);
-  color: var(--ink-on-dark);
+  color: var(--ink);
 }
 .btn-cash:hover { border-color: var(--primary); color: var(--primary-dark); }
 .tender-input-row {

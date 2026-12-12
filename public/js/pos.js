@@ -461,7 +461,7 @@
             </div>
           </td>
           <td style="text-align: right; font-weight: 600;">${formatMoney(item.selling_price)}</td>
-          <td style="text-align: right; font-weight: 800; color: #6ee7b7;">${formatMoney(rowTotal)}</td>
+          <td style="text-align: right; font-weight: 800; color: #151515;">${formatMoney(rowTotal)}</td>
           <td style="text-align: center;">
             <button class="btn-remove-item" onclick="window.POS.removeItem(${idx})" title="Remove item">&times;</button>
           </td>

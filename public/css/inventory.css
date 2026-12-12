@@ -28,7 +28,7 @@
   font-weight: 800;
   font-family: var(--font-mono);
   line-height: 1.1;
-  color: var(--ink-on-dark);
+  color: var(--ink);
 }
 .stat-label {
   font-size: 0.72rem;
@@ -70,7 +70,7 @@
   gap: 0.35rem;
   transition: all var(--fast);
 }
-.filter-tab:hover { background: rgba(255, 255, 255, 0.10); color: var(--ink-on-dark); }
+.filter-tab:hover { background: rgba(21, 21, 21, 0.05); color: var(--ink); }
 .filter-tab.active {
   background: #ffffff;
   color: #0a0a0a;
@@ -115,8 +115,8 @@
 }
 .data-table td {
   padding: 0.7rem 1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid #f1f1f5;
   vertical-align: middle;
-  color: var(--ink-on-dark);
+  color: var(--ink);
 }
-.data-table tr:hover td { background: rgba(255, 255, 255, 0.04); }
+.data-table tr:hover td { background: rgba(21, 21, 21, 0.03); }

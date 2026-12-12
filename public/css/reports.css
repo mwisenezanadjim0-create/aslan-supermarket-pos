@@ -29,7 +29,7 @@
   font-weight: 800;
   font-family: var(--font-mono);
   line-height: 1.1;
-  color: var(--ink-on-dark);
+  color: var(--ink);
 }
 .stat-label {
   font-size: 0.72rem;
@@ -59,7 +59,7 @@
 .chart-header h3 {
   font-size: 1rem;
   font-weight: 800;
-  color: var(--ink-on-dark);
+  color: var(--ink);
 }
 .chart-subtitle {
   font-size: 0.76rem;
@@ -90,7 +90,7 @@
 }
 .legend-item { display: inline-flex; align-items: center; gap: 0.4rem; }
 .legend-color { width: 10px; height: 10px; border-radius: 3px; }
-.legend-blue { background: #c7cbd1; }
+.legend-blue { background: #151515; }
 .legend-green { background: var(--success); }
 
 /* ── Two-col breakdowns ── */
@@ -135,8 +135,8 @@
 }
 .data-table td {
   padding: 0.7rem 1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid #f1f1f5;
   vertical-align: middle;
-  color: var(--ink-on-dark);
+  color: var(--ink);
 }
-.data-table tr:hover td { background: rgba(255, 255, 255, 0.04); }
+.data-table tr:hover td { background: rgba(21, 21, 21, 0.03); }

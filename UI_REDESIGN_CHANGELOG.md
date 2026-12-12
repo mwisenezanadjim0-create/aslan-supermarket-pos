@@ -7,7 +7,7 @@
 
 ## Summary
 
-Transformed the traditional dashboard-style POS into a premium, minimal supermarket management application with a floating dock navigation and fast SPA navigation. The visual language is now a near-black monochrome theme (ARTEX-inspired: concentric ring monogram, soft dark cards, white pill actions) with emerald reserved for status/success accents. No new framework introduced; the existing vanilla JavaScript + Node.js stack is unchanged.
+Transformed the traditional dashboard-style POS into a premium, minimal supermarket management application with fast SPA navigation. After the parallel dashboard/auth work was merged, the final visual language is the **light dashboard theme**: white cards on a soft ambient background, a black top pill navigation, compact KPIs, and black primary actions with emerald reserved for success/status. No new framework introduced; the existing vanilla JavaScript + Node.js stack is unchanged.
 
 ---
 
@@ -170,6 +170,25 @@ Reference: near-black panel, concentric-ring brand mark, soft dark cards, white 
 - **Forms, modals, selects, tables, toasts**: dark surfaces with readable focus rings; receipt paper (`thermal-receipt-paper`) intentionally stays white/ink. Generated receipt barcode is capped to the paper width on screen.
 - **Motion**: 150–250ms easing throughout; `prefers-reduced-motion` disables view fades, hover lifts and help-popover animation.
 - **Micro-layout fixes**: cart header wraps title and actions instead of crushing them; "Recall (0)" label spacing fixed; inventory filter chips no longer split label/count.
+
+---
+
+## Stage 12 — Light dashboard consolidation (final direction)
+
+Another agent added a new dashboard, account menu, login/signup and store setup wizard while this redesign was in progress. Those features are kept; the visual direction was consolidated onto the light dashboard theme.
+
+- **Navigation:** the top pill bar (Dashboard · POS Register · Inventory · Reports) is the primary navigation; Sales History and Settings live in the account menu (F4/F5 still work). The floating dock and its smoke band are retired and hidden so there is only one navigation model.
+- **Theme:** `dashboard.css` is the authoritative light design system (white cards, soft `#F5F5F8` ambient background, black primary pills, emerald success). Dark-only artifacts were removed from the POS/inventory/reports layers:
+  - cart item names, header title and totals now use `--ink` instead of white-on-white `--ink-on-dark`;
+  - hover/focus surfaces use light grays instead of translucent white;
+  - product price hover, qty stepper hover and grand total are readable on white;
+  - chart canvas ink restored for light backgrounds (dark revenue bars, emerald profit bars, dark axis labels, light grid);
+  - revenue/profit values in report tables use dark/emerald text;
+  - help popover and onboarding step markers are light.
+- **Login first:** the first-run guide now waits for the login/setup gate to close before opening, so the tour and auth modal never stack. Dismissal persists via `localStorage` (`aslan-pos-onboarding-v1`); Settings/account menu can replay it.
+- **Copy:** onboarding now points to the top bar and account menu instead of the retired dock.
+- **Preserved:** all API contracts, database behaviour, POS calculations, stock deduction, receipt printing, barcode scanning, and DOM IDs used by the JS modules.
+- **Repository:** merged the other agent's 3 commits (dashboard, contrast/responsive fixes, login/Google/setup wizard) and pushed all work to `origin/main`.
 
 ---
 

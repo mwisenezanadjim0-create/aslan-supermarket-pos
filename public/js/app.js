@@ -475,7 +475,7 @@
               </div>
             `;
           } else {
-            productInfo = `<div style="margin-top: 6px; color: #fbbf24;">${svg('alert-triangle', '', 14)} Barcode not found in inventory. You can add it anytime.</div>`;
+            productInfo = `<div style="margin-top: 6px; color: #b45309;">${svg('alert-triangle', '', 14)} Barcode not found in inventory. You can add it anytime.</div>`;
           }
         } catch (e) {
           productInfo = '';
@@ -484,7 +484,7 @@
         const esc = window.Icons ? window.Icons.esc : (s => s);
         const svg = window.Icons ? window.Icons.svg : (() => '');
         scannerTestResult.innerHTML = `
-          <div style="color: #6ee7b7; font-weight: bold; font-size: 0.95rem;">
+          <div style="color: #047857; font-weight: bold; font-size: 0.95rem;">
             ${svg('check-circle', '', 15)} USB Barcode Received!
           </div>
           <div style="margin-top: 4px;">
@@ -532,7 +532,7 @@
         icon: 'store',
         title: 'Welcome to Aslan Supermarket POS',
         text: 'A fast, keyboard-friendly checkout built for your counter. This 60-second guide covers everything you need for your first sale.',
-        points: ['Five workspaces in the dock below', 'Everything saves automatically to your store database', 'Works with or without an internet connection'],
+        points: ['Jump between Dashboard, POS, Inventory and Reports in the top bar', 'Sales History and Settings live in your account menu (top-right)', 'Everything saves automatically to your store database'],
       },
       {
         icon: 'cart',
@@ -556,7 +556,7 @@
         icon: 'settings',
         title: 'Make it yours',
         text: 'Settings (F5) holds your store profile, tax rate, printer width, backups, and this guide.',
-        points: ['Set your VAT rate and receipt footer', 'Print an Epson test slip or test a USB scanner', 'Download a full JSON backup anytime'],
+        points: ['Open Settings from your account menu or press F5', 'Set your VAT rate and receipt footer', 'Download a full JSON backup anytime'],
       },
     ];
     let onboardingStep = 0;
@@ -619,9 +619,20 @@
       });
     }
 
-    // Show the guide once for brand-new installs
+    // Show the guide once for brand-new installs. If the login/setup gate is
+    // open, wait until the cashier enters the app before starting the tour.
     try {
-      if (!localStorage.getItem(ONBOARDING_KEY)) setTimeout(openOnboarding, 900);
+      if (!localStorage.getItem(ONBOARDING_KEY)) {
+        const authGate = document.getElementById('authModal');
+        const authOpen = () => authGate && getComputedStyle(authGate).display !== 'none';
+        const startWhenReady = () => {
+          // Keep waiting while the login/setup gate is on screen, then start
+          // the tour shortly after the cashier is inside the app.
+          if (authOpen()) { setTimeout(startWhenReady, 500); return; }
+          setTimeout(openOnboarding, 700);
+        };
+        setTimeout(startWhenReady, 400);
+      }
     } catch (e) { /* storage disabled */ }
 
     // ── Contextual help popovers for the (?) icons ──
@@ -816,7 +827,7 @@
         <td><span class="badge badge-info">${esc(order.payment_method)}</span></td>
         <td style="text-align: right;">${Math.round(order.subtotal).toLocaleString()} ${esc(cur)}</td>
         <td style="text-align: right;">${Math.round(order.tax).toLocaleString()} ${esc(cur)}</td>
-        <td style="text-align: right; font-weight: bold; color: #6ee7b7;">${Math.round(order.total).toLocaleString()} ${esc(cur)}</td>
+        <td style="text-align: right; font-weight: bold; color: #047857;">${Math.round(order.total).toLocaleString()} ${esc(cur)}</td>
         <td>${esc(order.cashier_name)}</td>
         <td style="text-align: center;">
           <button class="btn btn-xs btn-outline" onclick="window.App.reprintReceipt(${order.id})">${svg('receipt', '', 13)} Reprint Receipt</button>
