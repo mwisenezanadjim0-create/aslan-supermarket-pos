@@ -231,6 +231,16 @@ Replaced the grouped bar chart in Reports & Analytics with a smooth curve chart 
 
 ---
 
+## Stage 16 — Live RWF reports
+
+- **Always RWF, never `K`:** y-axis ticks, point labels and KPI totals now show grouped whole francs (`150,231 RWF`); the axis reserves space based on the widest label so nothing clips, and dense month views drop the suffix while the axis keeps the `RWF` caption.
+- **Updates without a reload:** while the Reports tab is open the screen refreshes every 15 seconds, on window focus, when the browser tab becomes visible again, and immediately after a completed sale via an `aslan:sale-completed` event.
+- **Motion that matches the shell:** the curve draws in from the left on open, KPI values roll smoothly to their new totals, and a pulsing emerald **Live** badge shows that data is current. All motion respects `prefers-reduced-motion`.
+- The selected chart period now survives tab switches, and rapid period clicks cannot render an older response.
+- Verified at 1600 px: full RWF labels, automatic refresh performs 4 API calls per cycle, and the console stays clean.
+
+---
+
 ## What was intentionally NOT changed (to preserve functionality)
 
 - All API routes and server logic (`server.js`, `database.js`, `api/index.js`).

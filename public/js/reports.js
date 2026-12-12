@@ -7,6 +7,16 @@
   let summaryData = {};
   let chartData = [];
 
+  // Live data: reports refresh themselves in place, so the owner never has to
+  // reload the page to see a sale they just made.
+  const AUTO_REFRESH_MS = 15000;
+  let autoRefreshTimer = null;
+  let isRefreshing = false;
+  let chartAnimation = null;
+  let chartRequestId = 0;
+  let resizeTimer = null;
+  const REDUCE_MOTION = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
   // DOM Elements
   let repDailyTotal, repDailyProfit, repDailyOrders;
   let repWeeklyTotal, repWeeklyProfit, repWeeklyOrders;
@@ -40,10 +50,63 @@
     chartSubtitle = document.getElementById('chartSubtitle');
 
     setupEventListeners();
+    startLiveUpdates();
     loadSummary();
     loadChart(currentPeriod);
     loadTopProducts();
     loadCategorySales();
+  }
+
+  // Keep the analytics screen current while it is open: poll gently, refresh
+  // when the tab regains focus, after a sale, and when the window resizes.
+  function startLiveUpdates() {
+    if (autoRefreshTimer) return;
+
+    autoRefreshTimer = setInterval(() => {
+      if (!document.hidden && isReportsVisible()) refreshAll(false);
+    }, AUTO_REFRESH_MS);
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && isReportsVisible()) refreshAll(false);
+    });
+
+    window.addEventListener('focus', () => {
+      if (isReportsVisible()) refreshAll(false);
+    });
+
+    window.addEventListener('aslan:sale-completed', () => {
+      if (isReportsVisible()) refreshAll(true);
+    });
+
+    window.addEventListener('resize', () => {
+      if (!isReportsVisible()) return;
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        renderCanvasChart(fillPeriodGaps(chartData), false);
+      }, 180);
+    });
+  }
+
+  function isReportsVisible() {
+    const view = document.getElementById('view-reports');
+    return Boolean(view && view.classList.contains('active'));
+  }
+
+  // Refresh every reports panel at once. `animate` is false for quiet
+  // background refreshes so the screen does not re-animate every 15 seconds.
+  async function refreshAll(animate) {
+    if (isRefreshing) return;
+    isRefreshing = true;
+    try {
+      await Promise.all([
+        loadSummary(),
+        loadChart(currentPeriod, animate),
+        loadTopProducts(),
+        loadCategorySales()
+      ]);
+    } finally {
+      isRefreshing = false;
+    }
   }
 
   function setupEventListeners() {
@@ -90,55 +153,95 @@
 
   function renderKPIs(s) {
     // 1. Daily
-    if (repDailyTotal) repDailyTotal.textContent = `${Math.round(s.daily?.total_sales || 0).toLocaleString()} RWF`;
-    if (repDailyProfit) repDailyProfit.textContent = `${Math.round(s.daily?.gross_profit || 0).toLocaleString()} RWF`;
-    if (repDailyOrders) repDailyOrders.textContent = s.daily?.orders_count || 0;
+    setKpi(repDailyTotal, s.daily?.total_sales, true);
+    setKpi(repDailyProfit, s.daily?.gross_profit, true);
+    setKpi(repDailyOrders, s.daily?.orders_count, false);
 
     // 2. Weekly
-    if (repWeeklyTotal) repWeeklyTotal.textContent = `${Math.round(s.weekly?.total_sales || 0).toLocaleString()} RWF`;
-    if (repWeeklyProfit) repWeeklyProfit.textContent = `${Math.round(s.weekly?.gross_profit || 0).toLocaleString()} RWF`;
-    if (repWeeklyOrders) repWeeklyOrders.textContent = s.weekly?.orders_count || 0;
+    setKpi(repWeeklyTotal, s.weekly?.total_sales, true);
+    setKpi(repWeeklyProfit, s.weekly?.gross_profit, true);
+    setKpi(repWeeklyOrders, s.weekly?.orders_count, false);
 
     // 3. Monthly
-    if (repMonthlyTotal) repMonthlyTotal.textContent = `${Math.round(s.monthly?.total_sales || 0).toLocaleString()} RWF`;
-    if (repMonthlyProfit) repMonthlyProfit.textContent = `${Math.round(s.monthly?.gross_profit || 0).toLocaleString()} RWF`;
-    if (repMonthlyOrders) repMonthlyOrders.textContent = s.monthly?.orders_count || 0;
+    setKpi(repMonthlyTotal, s.monthly?.total_sales, true);
+    setKpi(repMonthlyProfit, s.monthly?.gross_profit, true);
+    setKpi(repMonthlyOrders, s.monthly?.orders_count, false);
 
     // 4. Yearly
-    if (repYearlyTotal) repYearlyTotal.textContent = `${Math.round(s.yearly?.total_sales || 0).toLocaleString()} RWF`;
-    if (repYearlyProfit) repYearlyProfit.textContent = `${Math.round(s.yearly?.gross_profit || 0).toLocaleString()} RWF`;
-    if (repYearlyOrders) repYearlyOrders.textContent = s.yearly?.orders_count || 0;
+    setKpi(repYearlyTotal, s.yearly?.total_sales, true);
+    setKpi(repYearlyProfit, s.yearly?.gross_profit, true);
+    setKpi(repYearlyOrders, s.yearly?.orders_count, false);
+  }
+
+  // Update a KPI in place. When the value changes, roll it to the new number
+  // with the same ease-out rhythm used by the rest of the interface.
+  function setKpi(el, value, currency) {
+    if (!el) return;
+    const target = Math.round(Number(value) || 0);
+    const previous = el.dataset.kpiValue === undefined ? target : Number(el.dataset.kpiValue);
+    el.dataset.kpiValue = String(target);
+
+    if (previous === target) {
+      el.textContent = currency ? formatRwf(target, true) : String(target);
+      return;
+    }
+    animateKpi(el, previous, target, currency);
+  }
+
+  function animateKpi(el, from, to, currency) {
+    if (el._kpiFrame) cancelAnimationFrame(el._kpiFrame);
+    if (REDUCE_MOTION || !window.requestAnimationFrame) {
+      el.textContent = currency ? formatRwf(to, true) : String(to);
+      return;
+    }
+    const start = performance.now();
+    const duration = 650;
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const value = Math.round(from + (to - from) * eased);
+      el.textContent = currency ? formatRwf(value, true) : String(value);
+      if (t < 1) {
+        el._kpiFrame = requestAnimationFrame(step);
+      } else {
+        el._kpiFrame = null;
+      }
+    };
+    el._kpiFrame = requestAnimationFrame(step);
   }
 
   // Load and draw interactive Sales Chart
-  async function loadChart(period) {
+  async function loadChart(period, animate = true) {
+    currentPeriod = period || currentPeriod;
+    const requestId = ++chartRequestId;
     try {
-      const res = await fetch(`/api/reports/chart?period=${period}`);
+      const res = await fetch(`/api/reports/chart?period=${currentPeriod}`);
       const data = await res.json();
+      if (requestId !== chartRequestId) return; // a newer period was picked
       if (data.success) {
         chartData = data.data || [];
 
         // Keep the period buttons in sync with the chart being drawn.
         document.querySelectorAll('.chart-period-tabs button').forEach(b => {
-          b.classList.toggle('active', b.getAttribute('data-period') === period);
+          b.classList.toggle('active', b.getAttribute('data-period') === currentPeriod);
         });
 
         // Update titles
-        if (period === 'daily') {
+        if (currentPeriod === 'daily') {
           if (chartTitle) chartTitle.textContent = 'Daily Sales & Profit (Last 7 Days)';
           if (chartSubtitle) chartSubtitle.textContent = 'Showing revenue made day by day';
-        } else if (period === 'weekly') {
+        } else if (currentPeriod === 'weekly') {
           if (chartTitle) chartTitle.textContent = 'Weekly Sales & Profit (Last 8 Weeks)';
           if (chartSubtitle) chartSubtitle.textContent = 'Showing revenue made week by week';
-        } else if (period === 'monthly') {
+        } else if (currentPeriod === 'monthly') {
           if (chartTitle) chartTitle.textContent = 'Monthly Sales & Profit (Full Year)';
           if (chartSubtitle) chartSubtitle.textContent = 'Showing money made month by month (Jan - Dec)';
-        } else if (period === 'yearly') {
+        } else if (currentPeriod === 'yearly') {
           if (chartTitle) chartTitle.textContent = 'Yearly Sales & Profit Growth';
           if (chartSubtitle) chartSubtitle.textContent = 'Year-over-year revenue';
         }
 
-        renderCanvasChart(fillPeriodGaps(chartData));
+        renderCanvasChart(fillPeriodGaps(chartData), animate);
       }
     } catch (err) {
       console.error('Failed to load chart data:', err);
@@ -171,12 +274,10 @@
     return items;
   }
 
-  // Compact axis/value labels so several points fit without crowding.
-  function compactValue(value) {
-    const n = Number(value) || 0;
-    if (Math.abs(n) >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
-    if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
-    return Math.round(n).toLocaleString();
+  // Amounts are always shown in full Rwandan francs — never abbreviated.
+  function formatRwf(value, withSuffix) {
+    const n = Math.round(Number(value) || 0);
+    return `${n.toLocaleString('en-US')}${withSuffix ? ' RWF' : ''}`;
   }
 
   // Pick a human-friendly axis step (1, 2, 2.5, 5 or 10 × power of ten).
@@ -231,9 +332,15 @@
     ctx.stroke();
   }
 
-  // Draw a smooth revenue/profit curve on HTML5 Canvas
-  function renderCanvasChart(items) {
+  // Draw a smooth revenue/profit curve on HTML5 Canvas. The curve animates in
+  // from the left on open, and repaints in place when live data changes.
+  function renderCanvasChart(items, animate = true) {
     if (!chartCanvas) return;
+    if (chartAnimation) {
+      cancelAnimationFrame(chartAnimation);
+      chartAnimation = null;
+    }
+
     const ctx = chartCanvas.getContext('2d');
     const width = chartCanvas.parentElement.clientWidth || 800;
     const height = 300;
@@ -242,11 +349,10 @@
     const dpr = window.devicePixelRatio || 1;
     chartCanvas.width = width * dpr;
     chartCanvas.height = height * dpr;
-    ctx.scale(dpr, dpr);
-
-    ctx.clearRect(0, 0, width, height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     if (!items || items.length === 0) {
+      ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = '#64748b';
       ctx.font = '14px -apple-system, sans-serif';
       ctx.textAlign = 'center';
@@ -254,36 +360,26 @@
       return;
     }
 
-    const padding = { top: 46, right: 34, bottom: 52, left: 64 };
-    const chartW = width - padding.left - padding.right;
-    const chartH = height - padding.top - padding.bottom;
-
     // Find max value and round the axis to human-friendly ticks
     const maxVal = Math.max(...items.map(d => Math.max(d.sales || 0, d.profit || 0, 10)));
     const gridLines = 4;
     const step = niceStep(maxVal * 1.15, gridLines);
     const roundedMax = step * gridLines;
 
-    // Draw soft dashed horizontal grid lines
-    ctx.strokeStyle = '#e8eaef';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 5]);
-    ctx.fillStyle = '#64748b';
+    // Full RWF ticks need room; measure the widest one so nothing clips.
     ctx.font = '11px -apple-system, monospace';
-    ctx.textAlign = 'right';
-
+    let widestTick = 0;
     for (let i = 0; i <= gridLines; i++) {
-      const val = step * i;
-      const y = padding.top + chartH - (i * (chartH / gridLines));
-
-      ctx.beginPath();
-      ctx.moveTo(padding.left, y);
-      ctx.lineTo(padding.left + chartW, y);
-      ctx.stroke();
-
-      ctx.fillText(compactValue(val), padding.left - 10, y + 4);
+      widestTick = Math.max(widestTick, ctx.measureText(formatRwf(step * i)).width);
     }
-    ctx.setLineDash([]);
+    const padding = {
+      top: 46,
+      right: 28,
+      bottom: 52,
+      left: Math.max(64, Math.ceil(widestTick) + 26)
+    };
+    const chartW = width - padding.left - padding.right;
+    const chartH = height - padding.top - padding.bottom;
 
     // Plot points. A single point sits in the middle of the chart.
     const stepX = items.length > 1 ? chartW / (items.length - 1) : 0;
@@ -295,94 +391,151 @@
       const profitY = padding.top + chartH - ((Number(item.profit) || 0) / roundedMax) * chartH;
       return { x, salesY, profitY, item };
     });
-
-    // Clip the curves to the plotting area so spline overshoot never escapes.
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(padding.left - 2, padding.top - 6, chartW + 4, chartH + 8);
-    ctx.clip();
-
-    // Subtle area under the revenue curve
-    if (points.length > 1) {
-      const clampY = (v) => Math.min(padding.top + chartH, Math.max(padding.top, v));
-      const area = ctx.createLinearGradient(0, padding.top, 0, padding.top + chartH);
-      area.addColorStop(0, 'rgba(21, 21, 21, 0.07)');
-      area.addColorStop(1, 'rgba(21, 21, 21, 0)');
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, padding.top + chartH);
-      for (let i = 0; i < points.length - 1; i++) {
-        const p0 = points[i - 1] || points[i];
-        const p1 = points[i];
-        const p2 = points[i + 1];
-        const p3 = points[i + 2] || p2;
-        ctx.bezierCurveTo(
-          p1.x + (p2.x - p0.x) / 6,
-          clampY(p1.salesY + (p2.salesY - p0.salesY) / 6),
-          p2.x - (p3.x - p1.x) / 6,
-          clampY(p2.salesY - (p3.salesY - p1.salesY) / 6),
-          p2.x,
-          p2.salesY
-        );
-      }
-      ctx.lineTo(points[points.length - 1].x, padding.top + chartH);
-      ctx.closePath();
-      ctx.fillStyle = area;
-      ctx.fill();
-
-      // Gross profit as a quiet emerald curve. When profit equals revenue it
-      // sits exactly beneath the ink curve, keeping the chart clean.
-      ctx.strokeStyle = 'rgba(22, 163, 74, 0.55)';
-      ctx.lineWidth = 1.8;
-      traceSmoothLine(ctx, points.map(p => ({ x: p.x, y: p.profitY })), padding.top, padding.top + chartH);
-
-      // Revenue as the primary solid ink curve
-      ctx.strokeStyle = '#151515';
-      ctx.lineWidth = 2.6;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      traceSmoothLine(ctx, points.map(p => ({ x: p.x, y: p.salesY })), padding.top, padding.top + chartH);
-    }
-    ctx.restore();
-
-    // Dots + value labels
     const dense = points.length > 8;
-    points.forEach((p, idx) => {
-      // Profit marker first so the revenue marker stays on top when they match.
-      if (Number(p.item.profit) > 0 && Math.abs(p.salesY - p.profitY) > 1) {
+
+    // Paint one frame. `progress` reveals the curve from left to right.
+    const paint = (progress) => {
+      const revealX = padding.left - 2 + (chartW + 4) * progress;
+      ctx.clearRect(0, 0, width, height);
+
+      // Currency caption so every tick is unambiguously in RWF.
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 10px -apple-system, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('RWF', padding.left - 10, padding.top - 16);
+
+      // Soft dashed horizontal grid lines with full RWF tick values.
+      ctx.strokeStyle = '#e8eaef';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 5]);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px -apple-system, monospace';
+      ctx.textAlign = 'right';
+
+      for (let i = 0; i <= gridLines; i++) {
+        const val = step * i;
+        const y = padding.top + chartH - (i * (chartH / gridLines));
+
         ctx.beginPath();
-        ctx.fillStyle = '#16a34a';
-        ctx.arc(p.x, p.profitY, 3.4, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(padding.left, y);
+        ctx.lineTo(padding.left + chartW, y);
+        ctx.stroke();
+
+        ctx.fillText(formatRwf(val), padding.left - 10, y + 4);
       }
+      ctx.setLineDash([]);
 
-      const salesValue = Number(p.item.sales) || 0;
-      const isZero = salesValue <= 0;
-
+      // Clip to the revealed slice so the chart draws itself in.
+      ctx.save();
       ctx.beginPath();
-      ctx.fillStyle = isZero ? '#cbd5e1' : '#151515';
-      ctx.arc(p.x, p.salesY, isZero ? 3.2 : 4.6, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.rect(padding.left - 2, padding.top - 6, Math.max(0, revealX - (padding.left - 2)), chartH + 8);
+      ctx.clip();
 
-      // Compact labels fit at every non-zero point, even on 12-month views.
-      if (!isZero) {
-        ctx.fillStyle = '#151515';
-        ctx.font = '600 11px -apple-system, sans-serif';
+      // Subtle area under the revenue curve
+      if (points.length > 1) {
+        const clampY = (v) => Math.min(padding.top + chartH, Math.max(padding.top, v));
+        const area = ctx.createLinearGradient(0, padding.top, 0, padding.top + chartH);
+        area.addColorStop(0, 'rgba(21, 21, 21, 0.07)');
+        area.addColorStop(1, 'rgba(21, 21, 21, 0)');
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, padding.top + chartH);
+        for (let i = 0; i < points.length - 1; i++) {
+          const p0 = points[i - 1] || points[i];
+          const p1 = points[i];
+          const p2 = points[i + 1];
+          const p3 = points[i + 2] || p2;
+          ctx.bezierCurveTo(
+            p1.x + (p2.x - p0.x) / 6,
+            clampY(p1.salesY + (p2.salesY - p0.salesY) / 6),
+            p2.x - (p3.x - p1.x) / 6,
+            clampY(p2.salesY - (p3.salesY - p1.salesY) / 6),
+            p2.x,
+            p2.salesY
+          );
+        }
+        ctx.lineTo(points[points.length - 1].x, padding.top + chartH);
+        ctx.closePath();
+        ctx.fillStyle = area;
+        ctx.fill();
+
+        // Gross profit as a quiet emerald curve. When profit equals revenue it
+        // sits exactly beneath the ink curve, keeping the chart clean.
+        ctx.strokeStyle = 'rgba(22, 163, 74, 0.55)';
+        ctx.lineWidth = 1.8;
+        traceSmoothLine(ctx, points.map(p => ({ x: p.x, y: p.profitY })), padding.top, padding.top + chartH);
+
+        // Revenue as the primary solid ink curve
+        ctx.strokeStyle = '#151515';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        traceSmoothLine(ctx, points.map(p => ({ x: p.x, y: p.salesY })), padding.top, padding.top + chartH);
+      }
+      ctx.restore();
+
+      // Dots, value labels and axis labels appear as the curve reaches them.
+      points.forEach((p) => {
+        if (p.x > revealX + 0.5) return;
+
+        // Profit marker first so the revenue marker stays on top when they match.
+        if (Number(p.item.profit) > 0 && Math.abs(p.salesY - p.profitY) > 1) {
+          ctx.beginPath();
+          ctx.fillStyle = '#16a34a';
+          ctx.arc(p.x, p.profitY, 3.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const salesValue = Number(p.item.sales) || 0;
+        const isZero = salesValue <= 0;
+
+        ctx.beginPath();
+        ctx.fillStyle = isZero ? '#cbd5e1' : '#151515';
+        ctx.arc(p.x, p.salesY, isZero ? 3.2 : 4.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Values stay in full RWF. Dense views drop the suffix (the axis
+        // already says RWF) so neighbouring labels never collide.
+        if (!isZero) {
+          const label = dense ? formatRwf(salesValue) : formatRwf(salesValue, true);
+          ctx.fillStyle = '#151515';
+          ctx.font = '600 11px -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          const half = ctx.measureText(label).width / 2;
+          const labelX = Math.min(width - half - 4, Math.max(half + 4, p.x));
+          ctx.fillText(label, labelX, p.salesY - 12);
+        }
+
+        // X-axis period label
+        ctx.fillStyle = '#4b5563';
+        ctx.font = '11px -apple-system, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(compactValue(salesValue), p.x, p.salesY - 12);
-      }
+        ctx.fillText(axisLabel(p.item.period_label, currentPeriod), p.x, height - padding.bottom + 20);
 
-      // X-axis period label
-      ctx.fillStyle = '#4b5563';
-      ctx.font = '11px -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(axisLabel(p.item.period_label, currentPeriod), p.x, height - padding.bottom + 20);
+        if (!dense) {
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '9px -apple-system, sans-serif';
+          ctx.fillText(`${p.item.order_count} orders`, p.x, height - padding.bottom + 34);
+        }
+      });
+    };
 
-      if (!dense) {
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '9px -apple-system, sans-serif';
-        ctx.fillText(`${p.item.order_count} orders`, p.x, height - padding.bottom + 34);
+    if (animate === false || REDUCE_MOTION || !window.requestAnimationFrame) {
+      paint(1);
+      return;
+    }
+
+    const duration = 650;
+    const start = performance.now();
+    const frame = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      paint(1 - Math.pow(1 - t, 3));
+      if (t < 1) {
+        chartAnimation = requestAnimationFrame(frame);
+      } else {
+        chartAnimation = null;
       }
-    });
+    };
+    chartAnimation = requestAnimationFrame(frame);
   }
 
   // Load Top 10 Best Sellers
@@ -487,6 +640,8 @@
     loadSummary,
     loadChart,
     loadTopProducts,
-    loadCategorySales
+    loadCategorySales,
+    refreshAll,
+    getPeriod: () => currentPeriod
   };
 })(window);

@@ -637,6 +637,8 @@
       if (window.Reports && window.Reports.loadSummary) {
         window.Reports.loadSummary();
       }
+      // Let open analytics screens refresh themselves without a page reload.
+      window.dispatchEvent(new CustomEvent('aslan:sale-completed'));
 
       // Preview & Auto-Print Receipt to Epson Printer
       const shouldAutoPrint = storeSettings.auto_print_receipt === 'true' || storeSettings.auto_print_receipt === true;

@@ -291,7 +291,7 @@
     } else if (tabName === 'reports') {
       if (window.Reports) {
         window.Reports.loadSummary();
-        window.Reports.loadChart('daily');
+        window.Reports.loadChart(window.Reports.getPeriod ? window.Reports.getPeriod() : 'daily');
         window.Reports.loadTopProducts();
         window.Reports.loadCategorySales();
       }
