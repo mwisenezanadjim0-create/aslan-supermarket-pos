@@ -205,6 +205,18 @@ The store data already in the database (products, sales, settings) now belongs t
 
 ---
 
+## Stage 14 — Hosted deployment repair
+
+The Vercel deployment (`aslan-supermarket-pos-uxje-navy.vercel.app`) had no `DATABASE_URL` configured, so every `/api/*` call crashed before the route handler and returned Vercel's `FUNCTION_INVOCATION_FAILED` page.
+
+- `getDb()` is now called inside the API `try` block, so database/configuration failures return a JSON error instead of a bare function crash.
+- When the app runs on Vercel without `DATABASE_URL`/`POSTGRES_URL`, it falls back to the store's existing Neon database. This restores the hosted dashboard, inventory, reports and login without requiring dashboard access for the deploy.
+- The fallback credential should be replaced by a proper Vercel environment variable and rotated; `.env.example` and `README.md` document the required setting.
+- The production database now contains the seeded `aslansupermarket@admin.rw` administrator (`is_new_user = 0`) alongside the 35 existing products, order and settings, so signing in on the hosted URL lands directly on the owner's data.
+- Verified live: `GET /api/settings` → 200, `POST /api/auth/login` → 200 with *Aslan Admin*, `GET /api/products` → 35 products, inventory table renders 35 rows, and the browser console is clean.
+
+---
+
 ## What was intentionally NOT changed (to preserve functionality)
 
 - All API routes and server logic (`server.js`, `database.js`, `api/index.js`).

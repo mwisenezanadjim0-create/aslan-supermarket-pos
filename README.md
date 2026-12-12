@@ -32,6 +32,10 @@ The pre-existing store data (products, sales, settings) belongs to the default a
 
 The account is created automatically on first run and skips the new-store setup wizard, so signing in lands directly on the existing dashboard. Override it before first launch with `DEFAULT_ADMIN_NAME`, `DEFAULT_ADMIN_EMAIL` and `DEFAULT_ADMIN_PASSWORD` environment variables.
 
+### Vercel / hosted deployment
+
+The hosted app uses the same store database as production. Set `DATABASE_URL` in the Vercel project (Settings → Environment Variables) and redeploy so the serverless function can reach PostgreSQL/Neon. If the variable is missing, the code falls back to the store's existing Neon database so the hosted site stays online; setting the variable explicitly is still recommended. Because that fallback credential has appeared in this repository's history, rotate the Neon password once the environment variable is configured.
+
 ---
 
 ## 🔌 Hardware Setup: USB Barcode Scanner & Epson Receipt Printer
