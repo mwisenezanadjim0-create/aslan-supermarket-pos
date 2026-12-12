@@ -192,6 +192,19 @@ Another agent added a new dashboard, account menu, login/signup and store setup 
 
 ---
 
+## Stage 13 — Default administrator owns the existing data
+
+The store data already in the database (products, sales, settings) now belongs to a single seeded administrator instead of an anonymous demo cashier.
+
+- **Account:** `aslansupermarket@admin.rw` / `Aslan@2026` (name: *Aslan Admin*).
+- `database.js` seeds it on first run for both SQLite and PostgreSQL, with `is_new_user = 0` so signing in skips the new-store setup wizard and lands directly on the existing dashboard.
+- The seed is idempotent: an existing account with that email is never overwritten, and real registrations are unaffected.
+- Credentials can be changed before first launch with `DEFAULT_ADMIN_NAME`, `DEFAULT_ADMIN_EMAIL` and `DEFAULT_ADMIN_PASSWORD`; the existing local database was updated to match.
+- The login modal now pre-fills the admin email and shows a compact "Default admin" hint with the credentials; the hint hides on the Create Account tab.
+- Documented in `README.md` under **Default Administrator Account**.
+
+---
+
 ## What was intentionally NOT changed (to preserve functionality)
 
 - All API routes and server logic (`server.js`, `database.js`, `api/index.js`).

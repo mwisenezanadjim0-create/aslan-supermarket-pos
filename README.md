@@ -21,6 +21,17 @@ node server.js
 
 Then open your browser at **[http://localhost:3000](http://localhost:3000)**.
 
+### Default Administrator Account
+
+The pre-existing store data (products, sales, settings) belongs to the default administrator:
+
+| Field | Value |
+| --- | --- |
+| Email | `aslansupermarket@admin.rw` |
+| Password | `Aslan@2026` |
+
+The account is created automatically on first run and skips the new-store setup wizard, so signing in lands directly on the existing dashboard. Override it before first launch with `DEFAULT_ADMIN_NAME`, `DEFAULT_ADMIN_EMAIL` and `DEFAULT_ADMIN_PASSWORD` environment variables.
+
 ---
 
 ## 🔌 Hardware Setup: USB Barcode Scanner & Epson Receipt Printer

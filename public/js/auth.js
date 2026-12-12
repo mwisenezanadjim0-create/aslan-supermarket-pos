@@ -75,12 +75,14 @@
     const nameInput = document.getElementById('authNameInput');
     const submitBtn = document.getElementById('btnAuthSubmit');
     const subtitle = document.getElementById('authSubtitle');
+    const defaultHint = document.getElementById('authDefaultLogin');
 
     if (tabLogin) tabLogin.classList.toggle('active', mode === 'login');
     if (tabReg) tabReg.classList.toggle('active', mode === 'register');
     if (nameField) nameField.style.display = mode === 'register' ? 'block' : 'none';
     if (nameInput) nameInput.required = mode === 'register';
     if (submitBtn) submitBtn.textContent = mode === 'register' ? 'Create Account' : 'Sign In';
+    if (defaultHint) defaultHint.style.display = mode === 'login' ? 'flex' : 'none';
     if (subtitle) {
       subtitle.textContent = mode === 'register'
         ? 'Create your account to set up your supermarket POS'

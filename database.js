@@ -1,6 +1,7 @@
 // database.js - Multi-engine Database: PostgreSQL (via DATABASE_URL) or Local SQLite (node:sqlite)
 const path = require('node:path');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 
 // 1. Auto-load .env if present (without overwriting existing env vars)
 if (fs.existsSync(path.join(__dirname, '.env'))) {
@@ -28,6 +29,20 @@ if (fs.existsSync(path.join(__dirname, '.env'))) {
 
 const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 const isVercel = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL_ENV);
+
+// Default administrator that owns the pre-existing store data. Change the
+// password with the DEFAULT_ADMIN_PASSWORD environment variable if needed.
+const DEFAULT_ADMIN = {
+  name: process.env.DEFAULT_ADMIN_NAME || 'Aslan Admin',
+  email: (process.env.DEFAULT_ADMIN_EMAIL || 'aslansupermarket@admin.rw').trim().toLowerCase(),
+  password: process.env.DEFAULT_ADMIN_PASSWORD || 'Aslan@2026'
+};
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
 
 // SQL Translator from SQLite dialect to PostgreSQL dialect
 function translateToPg(sql) {
@@ -168,12 +183,23 @@ class NeonPgDb {
           is_new_user INTEGER NOT NULL DEFAULT 1,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
-      `).catch(err => {
+      `).then(() => this.seedDefaultAdmin()).catch(err => {
         this._schemaReady = null;
         throw err;
       });
     }
     return this._schemaReady;
+  }
+
+  async seedDefaultAdmin() {
+    const existing = await this.pool.query('SELECT id FROM users WHERE email = $1', [DEFAULT_ADMIN.email]);
+    if (existing.rowCount > 0) return;
+    await this.pool.query(
+      `INSERT INTO users (name, email, password_hash, provider, role, is_new_user)
+       VALUES ($1, $2, $3, 'local', 'admin', 0)
+       ON CONFLICT (email) DO NOTHING`,
+      [DEFAULT_ADMIN.name, DEFAULT_ADMIN.email, hashPassword(DEFAULT_ADMIN.password)]
+    );
   }
 
   prepare(sql, clientOverride = null) {
@@ -589,6 +615,15 @@ function initSqliteSchema(db) {
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Seed the default administrator that owns the existing store data.
+  const existingAdmin = db.prepare('SELECT id FROM users WHERE email = ?').get(DEFAULT_ADMIN.email);
+  if (!existingAdmin) {
+    db.prepare(`
+      INSERT OR IGNORE INTO users (name, email, password_hash, provider, role, is_new_user)
+      VALUES (?, ?, ?, 'local', 'admin', 0)
+    `).run(DEFAULT_ADMIN.name, DEFAULT_ADMIN.email, hashPassword(DEFAULT_ADMIN.password));
+  }
 }
 
 function getDateString(daysOffset) {
