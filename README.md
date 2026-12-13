@@ -49,7 +49,7 @@ Go to **Inventory → AI Scan** (or **Add Product → Scan with camera**), show 
 
 1. Create an API key at [build.nvidia.com](https://build.nvidia.com).
 2. Add `NVIDIA_API_KEY=...` to `.env` locally, or to Vercel → Settings → Environment Variables, then restart/redeploy.
-3. Optional: set `NVIDIA_VISION_MODEL` (defaults to `meta/llama-3.2-90b-vision-instruct`; the server falls back to other NVIDIA vision models automatically if one is unavailable).
+3. Optional: set `NVIDIA_VISION_MODEL` (defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b`, the vision model currently available on NVIDIA NIM; the server falls back to other vision models automatically if one is unavailable).
 4. Camera capture needs HTTPS or `localhost`. On plain LAN HTTP the **Upload photo** button works instead.
 
 The API key stays on the server and is never sent to the browser.

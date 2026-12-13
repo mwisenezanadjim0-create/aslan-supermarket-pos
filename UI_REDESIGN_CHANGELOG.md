@@ -250,7 +250,8 @@ Added a camera-first way to create inventory products with NVIDIA NIM vision rec
 - **Smart pricing:** recognised names are matched against existing products (normalised token similarity). A match reuses the stored selling and cost price; with no match, the model's RWF estimate is used and labelled as an estimate. A barcode is generated when the form is empty.
 - **Fallbacks:** “Upload photo” works when the camera is unavailable, and the server tries alternate NVIDIA vision models if the configured one is unavailable. `NVIDIA_API_KEY` stays server-side.
 - **Endpoints:** `GET /api/ai/status` (configured/model) and `POST /api/ai/product-scan` (`{ image }` data URL → recognised product + matches).
-- **Config:** `NVIDIA_API_KEY` (required) and optional `NVIDIA_VISION_MODEL`; documented in `README.md` and `.env.example`. Vercel function max duration raised to 60 s for vision latency.
+- **Config:** `NVIDIA_API_KEY` (required) and optional `NVIDIA_VISION_MODEL` (default `nvidia/nemotron-3.5-super-vl-120b-a12b`); documented in `README.md` and `.env.example`. Vercel function max duration raised to 60 s for vision latency.
+- **Model note:** NVIDIA retired the older Llama 3.2 vision models in November 2026, so the default moved to Nemotron 3.5 VL. The server still tries alternate models and skips end-of-life ones.
 - Camera requires HTTPS or `localhost`; the local LAN URL falls back to photo upload.
 
 ---

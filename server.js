@@ -122,9 +122,9 @@ const PRODUCT_CATEGORIES = ['General', 'Beverages', 'Food & Groceries', 'Dairy',
 const PRODUCT_UNITS = ['pcs', 'bottle', 'pack', 'loaf', 'kg', 'can', 'box'];
 const VISION_MODELS = [...new Set([
   process.env.NVIDIA_VISION_MODEL,
-  'meta/llama-3.2-90b-vision-instruct',
-  'meta/llama-3.2-11b-vision-instruct',
-  'microsoft/phi-3.5-vision-instruct'
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  'google/gemma-3-12b-it',
+  'meta/llama-3.2-11b-vision-instruct'
 ].filter(Boolean))];
 
 function nvidiaApiKey() {
@@ -166,12 +166,21 @@ function extractJsonObject(text) {
   const source = fenced ? fenced[1] : String(text);
   const start = source.indexOf('{');
   const end = source.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  try {
-    return JSON.parse(source.slice(start, end + 1));
-  } catch (e) {
-    return null;
+  if (start !== -1 && end > start) {
+    try {
+      return JSON.parse(source.slice(start, end + 1));
+    } catch (e) { /* try the more tolerant pass below */ }
   }
+
+  // Reasoning models may wrap the answer in prose; accept the last flat JSON
+  // object that parses cleanly.
+  const candidates = source.match(/\{[^{}]*\}/g) || [];
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    try {
+      return JSON.parse(candidates[i]);
+    } catch (e) { /* keep looking */ }
+  }
+  return null;
 }
 
 function clampPrice(value) {
@@ -241,10 +250,12 @@ async function analyzeProductImage(imageDataUrl) {
         body: JSON.stringify({
           model,
           messages,
-          max_tokens: 300,
+          max_tokens: 700,
           temperature: 0.2,
           top_p: 0.9,
-          stream: false
+          stream: false,
+          // Nemotron vision reasons by default; the final JSON is all we need.
+          chat_template_kwargs: { enable_thinking: false }
         }),
         signal: controller.signal
       });
@@ -254,16 +265,18 @@ async function analyzeProductImage(imageDataUrl) {
         const statusError = new Error(`NVIDIA API ${response.status}: ${detail.slice(0, 240)}`);
         statusError.status = response.status;
         lastError = statusError;
+        console.warn(`AI vision model ${model} returned ${response.status}:`, detail.slice(0, 160));
         if (response.status === 401 || response.status === 403) throw statusError;
-        if ([400, 404, 422].includes(response.status)) continue;
+        if ([400, 404, 410, 422].includes(response.status)) continue;
         throw statusError;
       }
 
       const payload = await response.json();
-      const content = payload?.choices?.[0]?.message?.content;
+      const message = payload?.choices?.[0]?.message || {};
+      const content = message.content;
       const text = Array.isArray(content)
         ? content.map(part => part?.text || '').join(' ')
-        : content;
+        : (content || message.reasoning_content || '');
       const parsed = extractJsonObject(text);
       if (!parsed) {
         lastError = new Error('The vision model returned an unreadable answer.');
@@ -272,6 +285,7 @@ async function analyzeProductImage(imageDataUrl) {
       return { model, data: parsed };
     } catch (e) {
       lastError = e;
+      console.warn(`AI vision model ${model} failed:`, e.name, e.message);
       if (e.code === 'AI_NOT_CONFIGURED' || e.code === 'INVALID_IMAGE') throw e;
       if (e.status === 401 || e.status === 403) throw e;
     } finally {
