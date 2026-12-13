@@ -309,6 +309,38 @@ Refined the flow so the camera is only used for product identification and the b
 
 ---
 
+## Stage 22 — WhatsApp daily report, stock alerts & AI business assistant
+
+Added store intelligence on WhatsApp plus an in-app assistant, without touching the existing light theme, tab shell, POS flow or any existing API contract.
+
+### Backend (new modules, existing routes unchanged)
+
+- `lib/chart-png.js` — dependency-free RGBA PNG canvas (zlib + hand-written chunks, compact bitmap font) used to render the report graph on the server. No canvas/npm package needed.
+- `lib/daily-report.js` — builds the daily snapshot (revenue, cost, gross profit, orders, units, average order, 7-day series, top products, out-of-stock, low stock, expiry, inventory value), the WhatsApp caption text and a 1080×720 PNG report with KPI cards, 7-day bar chart and stock health.
+- `lib/whatsapp.js` — provider-agnostic delivery for **Meta Cloud API**, **Green API**, **UltraMsg** and **CallMeBot**, plus **preview mode** when no credentials exist (messages are logged, never sent). Handles recipient normalization (Rwandan local formats → E.164), per-day out-of-stock de-duplication, image upload with text fallback, Meta approved-template support, a 40-entry activity log and the incoming-webhook parser/allowlist.
+- `lib/assistant.js` — shared AI brain for the app and WhatsApp. Every question rebuilds a live context: today, yesterday, last 7 days, month-to-date, all-time, top products, recent orders, stock/expiry, and up to 100 product rows (name, barcode, stock, price, cost, unit, expiry). NVIDIA text models with automatic fallback; when AI is unreachable a deterministic local responder answers the same intents (greetings/help, product lookup by name or barcode, period totals, recent sales, stock, expiry, summary).
+- `server.js` — new endpoints only: `GET /api/reports/daily`, `GET /api/reports/daily.png`, `POST /api/ai/assistant`, `GET /api/whatsapp/status`, `POST /api/whatsapp/settings`, `POST /api/whatsapp/test`, `POST /api/whatsapp/send-report`, `GET|POST /api/whatsapp/webhook`, `GET|POST /api/cron/daily-report`. Checkout now fires a non-blocking out-of-stock notification after stock deduction. Added the Kigali-time daily scheduler (skipped on Vercel) and cron/webhook authorization helpers.
+- `vercel.json` — daily cron `30 18 * * *` (20:30 Kigali) for the hosted report.
+
+### Frontend
+
+- `public/js/assistant-panel.js` + floating **Ask AI** launcher and chat sheet: quick prompts, typing indicator, live-AI/store-summary badge, sanitized markdown-light rendering, conversation history, Escape/close handling.
+- `public/js/whatsapp-settings.js` + **Settings → WhatsApp Reports & Alerts** card: provider status dot, saved manager numbers, report time, alerts toggle, **Save**, **Send Test**, **Preview Report** (exact WhatsApp text + graph), **Send Report Now**, and the recent activity log.
+- `public/css/dashboard.css` — assistant and WhatsApp styles on the existing light tokens, mobile bottom-sheet layout above the dock, print hiding, and a small-phone settings-grid fix (`minmax(360px,1fr)` forced a 370px layout viewport at 320px).
+
+### Behaviour
+
+- Numbers, report time and alert preference are stored in `settings`, so they survive restarts and are used by both the scheduler and the WhatsApp allowlist.
+- WhatsApp messages from saved manager numbers are answered by the same assistant; `report` returns the full report with the graph on demand; unknown senders are ignored and logged.
+- Nothing is sent until a provider is configured — preview mode records every message in the activity log instead.
+
+### Verification
+
+- API: status, settings save, test send, report send (preview), daily JSON/PNG, assistant (live NVIDIA + local fallback), webhook simulation for report/stock questions and blocked unknown senders.
+- UI at 1440×900, 390×844 and 320×568: settings card, report preview with loaded 1080px graph, assistant answers with live data, no console errors and no horizontal overflow.
+
+---
+
 ## What was intentionally NOT changed (to preserve functionality)
 
 - All API routes and server logic (`server.js`, `database.js`, `api/index.js`).

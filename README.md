@@ -64,6 +64,55 @@ On the **POS** screen, **Scan & Sell** beside the search bar sells a product in 
 
 The sale reuses an existing product when the barcode matches, then an exact product name; otherwise the item is added to inventory with the scanned details. Camera capture needs HTTPS or `localhost`; **Upload photo** is the fallback on plain LAN HTTP.
 
+### WhatsApp Daily Report, Stock Alerts & AI Assistant
+
+The POS can run the store from WhatsApp as well as from the browser:
+
+- **Daily report at 20:30 (Kigali time)** with a generated sales graph, revenue, gross profit, orders, items sold, top products and stock health. It is sent to **every manager number** you save.
+- **Out-of-stock alerts** right after a sale empties a product (fire-and-forget, so checkout is never slowed down).
+- **AI chat in the app:** the floating **Ask AI** button opens Aslan AI, which answers from the live database.
+- **AI chat on WhatsApp:** managers text the connected WhatsApp number and get answers about the supermarket — today's or yesterday's sales, this week/month, product price and stock, expiry, top products, recent orders. Typing **`report`** returns the full daily report with the graph.
+
+Everything works immediately in **preview mode**: messages are written to **Settings → WhatsApp Reports & Alerts → Recent WhatsApp activity** instead of being sent, so you can review wording and the graph before connecting a real provider.
+
+**Settings (saved in the database, remembered after restarts)**
+
+- **Manager WhatsApp numbers** — comma-separated international numbers, e.g. `+250788123456, +250788999888`.
+- **Daily report time** — 24-hour time, default `20:30`.
+- **Out-of-stock alerts** — enable/disable.
+- **Preview Report** shows the exact WhatsApp text and graph, **Send Test** and **Send Report Now** deliver immediately.
+
+**Connect real WhatsApp (required to send actual messages)**
+
+Pick one provider and add its credentials to `.env` (or Vercel → Environment Variables), then restart/redeploy:
+
+1. **Green API — easiest with images.** Create an instance at [green-api.com](https://green-api.com), link your WhatsApp by QR code, then set:
+   ```
+   WHATSAPP_PROVIDER=greenapi
+   GREENAPI_ID_INSTANCE=1101000000
+   GREENAPI_TOKEN=your-token
+   ```
+2. **UltraMsg — also image-capable.** Create an instance at [ultramsg.com](https://ultramsg.com), link WhatsApp by QR, then set `WHATSAPP_PROVIDER=ultramsg`, `ULTRAMSG_INSTANCE_ID` and `ULTRAMSG_TOKEN`.
+3. **Meta WhatsApp Cloud API — official/most durable.** Set `WHATSAPP_PROVIDER=meta`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, plus `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` for the webhook. Scheduled reports and stock alerts are business-initiated, so outside the 24-hour window Meta requires an approved template: set `WHATSAPP_TEMPLATE_NAME` (and `WHATSAPP_TEMPLATE_LANG`, default `en`; the template should have one `{{1}}` body placeholder, or set `WHATSAPP_TEMPLATE_BODY_PARAM=false`).
+4. **CallMeBot — text only.** Set `WHATSAPP_PROVIDER=callmebot`, `CALLMEBOT_APIKEY` and `CALLMEBOT_PHONE`. The graph is sent as a link instead of an image.
+
+Optional shared settings: `WHATSAPP_RECIPIENTS` (fallback manager list), `WHATSAPP_TIMEZONE` (default `Africa/Kigali`), `WHATSAPP_DAILY_TIME`, `PUBLIC_BASE_URL` (public graph link), `NVIDIA_TEXT_MODEL` (assistant model override).
+
+**Scheduling**
+
+- Local/always-on server: a built-in timer checks the saved time in `Africa/Kigali` and sends once per day (it also catches up if the server was off at the scheduled minute). Any time you choose is honored.
+- Vercel: `vercel.json` registers a daily cron at `30 18 * * *` (20:30 Kigali) calling `/api/cron/daily-report`. Protect it with `CRON_SECRET` (Vercel sends it as a Bearer token). The hosted cron time is fixed; change the cron expression if you need another hosted time.
+
+**WhatsApp chat webhook**
+
+Point your provider's incoming-message webhook to `https://your-host/api/whatsapp/webhook`:
+
+- Meta: GET verification uses `WHATSAPP_VERIFY_TOKEN`; POST signatures are checked with `WHATSAPP_APP_SECRET` when set.
+- Green API: enable `incomingMessageReceived` notifications.
+- UltraMsg: enable the `message_received` webhook.
+
+Only saved manager numbers can query the assistant (set `WHATSAPP_ALLOW_ANY=1` to open it up). Unknown senders are ignored and logged. The AI receives aggregated KPIs and product rows only — never database credentials.
+
 ---
 
 ## 🔌 Hardware Setup: USB Barcode Scanner & Epson Receipt Printer

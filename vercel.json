@@ -4,5 +4,11 @@
     "api/index.js": {
       "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/daily-report",
+      "schedule": "30 18 * * *"
+    }
+  ]
 }

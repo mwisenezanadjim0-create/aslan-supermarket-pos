@@ -313,6 +313,8 @@
       }
     } else if (tabName === 'history') {
       loadHistory();
+    } else if (tabName === 'settings') {
+      if (window.WhatsAppSettings && window.WhatsAppSettings.load) window.WhatsAppSettings.load();
     }
   }
 

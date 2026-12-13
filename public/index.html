@@ -918,6 +918,84 @@
             </button>
           </div>
         </form>
+
+        <!-- WHATSAPP REPORTS & ALERTS -->
+        <div class="glass-card settings-section-card whatsapp-card" id="whatsappSettingsCard">
+          <h3 class="settings-section-title"><span class="icon-wrap" data-icon="smartphone" data-size="17"></span> WhatsApp Reports &amp; Alerts</h3>
+
+          <div class="whatsapp-status-row">
+            <span class="whatsapp-dot" id="waStatusDot"></span>
+            <div class="whatsapp-status-copy">
+              <strong id="waProviderLabel">Checking provider…</strong>
+              <p class="whatsapp-status-note" id="waStatusNote">Checking WhatsApp settings…</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-xs" id="btnWaRefresh">
+              <span class="icon-wrap" data-icon="refresh" data-size="13"></span> Refresh
+            </button>
+          </div>
+
+          <div class="form-group">
+            <label for="waRecipients">Manager WhatsApp numbers</label>
+            <textarea id="waRecipients" class="form-control" rows="2" placeholder="+250788123456, +250788999888"></textarea>
+            <p class="settings-inline-hint">Separate numbers with commas. The 20:30 report and stock alerts go to every number.</p>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group col-6">
+              <label for="waReportTime">Daily report time (Kigali)</label>
+              <input type="time" id="waReportTime" class="form-control" value="20:30">
+            </div>
+            <div class="form-group col-6">
+              <label for="waAlertsEnabled">Out-of-stock alerts</label>
+              <select id="waAlertsEnabled" class="form-control form-select">
+                <option value="true" selected>Enabled</option>
+                <option value="false">Disabled</option>
+              </select>
+            </div>
+          </div>
+          <p class="settings-inline-hint">Numbers are saved in the store database and remembered after restarts. The local server uses this exact time; the hosted Vercel cron fires at 20:30 Kigali.</p>
+
+          <div class="whatsapp-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnWaSave">
+              <span class="icon-wrap" data-icon="save" data-size="14"></span> Save WhatsApp Settings
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnWaTest">
+              <span class="icon-wrap" data-icon="smartphone" data-size="14"></span> Send Test
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnWaPreview">
+              <span class="icon-wrap" data-icon="search" data-size="14"></span> Preview Report
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnWaSendReport">
+              <span class="icon-wrap" data-icon="bar-chart" data-size="14"></span> Send Report Now
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnWaAskAi" data-assistant-open>
+              <span class="icon-wrap" data-icon="sparkles" data-size="14"></span> Ask Aslan AI
+            </button>
+          </div>
+
+          <div class="whatsapp-note" id="waActionNote" style="display:none;"></div>
+
+          <div class="whatsapp-preview" id="waPreview" style="display:none;">
+            <div class="whatsapp-preview-head">
+              <strong>Today's report preview</strong>
+              <button type="button" class="btn-close" id="btnWaPreviewClose" aria-label="Close preview">&times;</button>
+            </div>
+            <img id="waPreviewImage" alt="Daily sales graph">
+            <pre id="waPreviewText"></pre>
+          </div>
+
+          <details class="whatsapp-activity" open>
+            <summary>
+              <span>Recent WhatsApp activity</span>
+              <span class="whatsapp-log-count" id="waLogCount"></span>
+            </summary>
+            <div class="whatsapp-log" id="waLogList"></div>
+          </details>
+
+          <p class="settings-inline-hint whatsapp-setup-hint" id="waSetupHint">
+            Checking provider configuration…
+          </p>
+        </div>
       </div>
     </section>
   </main>
@@ -1516,6 +1594,42 @@
     </div>
   </div>
 
+  <!-- ASLAN AI BUSINESS ASSISTANT -->
+  <button class="assistant-launcher no-print" id="assistantLauncher" type="button" aria-label="Ask Aslan AI" aria-expanded="false" aria-controls="assistantPanel">
+    <span class="assistant-launcher-icon"><span class="icon-wrap" data-icon="sparkles" data-size="19"></span></span>
+    <span class="assistant-launcher-text">Ask AI</span>
+  </button>
+
+  <section class="assistant-panel no-print" id="assistantPanel" aria-hidden="true" aria-label="Aslan AI assistant">
+    <header class="assistant-panel-head">
+      <div class="assistant-identity">
+        <span class="assistant-avatar"><span class="icon-wrap" data-icon="sparkles" data-size="15"></span></span>
+        <div class="assistant-identity-copy">
+          <strong>Aslan AI</strong>
+          <span id="assistantStatus">Live store data</span>
+        </div>
+      </div>
+      <button class="assistant-close" id="assistantClose" type="button" aria-label="Close assistant">&times;</button>
+    </header>
+
+    <div class="assistant-messages" id="assistantMessages" aria-live="polite"></div>
+
+    <div class="assistant-suggestions" id="assistantSuggestions">
+      <button type="button" data-assistant-prompt="How is the system going today?">How is today going?</button>
+      <button type="button" data-assistant-prompt="What is out of stock?">Out of stock</button>
+      <button type="button" data-assistant-prompt="What are the top selling products today?">Top products</button>
+      <button type="button" data-assistant-prompt="Which products expire soon?">Expiry watch</button>
+    </div>
+
+    <form class="assistant-form" id="assistantForm">
+      <input type="text" id="assistantInput" autocomplete="off" placeholder="Ask about sales, stock, expiry…" aria-label="Ask Aslan AI">
+      <button type="submit" class="assistant-send" id="assistantSend" aria-label="Send question">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+      </button>
+    </form>
+    <p class="assistant-foot">Live store data only. Manager numbers can also chat by WhatsApp.</p>
+  </section>
+
   <!-- SCRIPT FILES -->
   <script src="/js/icons.js"></script>
   <script src="/js/qrcode.js"></script>
@@ -1528,6 +1642,8 @@
   <script src="/js/quick-sell.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/dashboard.js"></script>
+  <script src="/js/assistant-panel.js"></script>
+  <script src="/js/whatsapp-settings.js"></script>
   <script src="/js/auth.js"></script>
   <script src="/js/app.js"></script>
 </body>

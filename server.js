@@ -5,8 +5,12 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { getDb } = require('./database');
+const whatsapp = require('./lib/whatsapp');
+const assistant = require('./lib/assistant');
+const dailyReport = require('./lib/daily-report');
 
 const PORT = process.env.PORT || 3000;
+const REPORT_TIMEZONE = process.env.WHATSAPP_TIMEZONE || 'Africa/Kigali';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 function getLocalIpAddresses() {
@@ -312,6 +316,34 @@ async function findSimilarProducts(db, name) {
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
     .map(item => ({ ...item.row, score: Math.round(item.score * 100) / 100 }));
+}
+
+function readRawBody(req, limit = 2 * 1024 * 1024) {
+  if (req.body !== undefined && req.body !== null) {
+    return Promise.resolve(typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
+  }
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', chunk => {
+      body += chunk;
+      if (body.length > limit) reject(new Error('Payload too large'));
+    });
+    req.on('end', () => resolve(body));
+    req.on('error', reject);
+  });
+}
+
+function cronAuthorized(req, parsedUrl) {
+  const secret = process.env.CRON_SECRET || '';
+  if (secret) {
+    const auth = String(req.headers.authorization || '');
+    return auth === `Bearer ${secret}` || parsedUrl.query.secret === secret;
+  }
+  // With no CRON_SECRET set, only Vercel's own scheduler or the local machine
+  // may trigger the send, so strangers cannot blast WhatsApp messages.
+  if (req.headers['x-vercel-cron']) return true;
+  const host = String(req.headers.host || '');
+  return /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
 }
 
 async function handleRequest(req, res) {
@@ -854,6 +886,25 @@ async function handleRequest(req, res) {
           return { ...createdOrder, items: orderItems };
         });
 
+        // Notify managers when this sale emptied a product. Fire-and-forget so
+        // checkout stays instant; failures are logged instead of failing the sale.
+        try {
+          const soldIds = [...new Set((created.items || []).map(i => Number(i.product_id)).filter(Boolean))];
+          if (soldIds.length) {
+            const placeholders = soldIds.map(() => '?').join(',');
+            const emptied = await db.prepare(
+              `SELECT id, name, barcode, stock FROM products WHERE id IN (${placeholders}) AND stock <= 0`
+            ).all(...soldIds);
+            if (emptied.length) {
+              whatsapp.notifyOutOfStock(db, emptied).catch(err => {
+                console.warn('Out-of-stock WhatsApp alert failed:', err.message);
+              });
+            }
+          }
+        } catch (alertErr) {
+          console.warn('Out-of-stock check failed:', alertErr.message);
+        }
+
         return sendJson(res, 201, {
           success: true,
           message: 'Sale completed successfully!',
@@ -1240,6 +1291,175 @@ async function handleRequest(req, res) {
         });
       }
 
+      // 18. GET /api/reports/daily - Today's live business snapshot
+      if (pathname === '/api/reports/daily' && method === 'GET') {
+        const snapshot = await dailyReport.buildDailySnapshot(db, parsedUrl.query.date);
+        return sendJson(res, 200, {
+          success: true,
+          snapshot,
+          whatsappText: dailyReport.buildReportMessage(snapshot),
+          chartUrl: `/api/reports/daily.png?date=${encodeURIComponent(snapshot.date)}`
+        });
+      }
+
+      // 18b. GET /api/reports/daily.png - Shareable sales graph for WhatsApp
+      if (pathname === '/api/reports/daily.png' && method === 'GET') {
+        const snapshot = await dailyReport.buildDailySnapshot(db, parsedUrl.query.date);
+        const png = dailyReport.buildReportPng(snapshot);
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Content-Length': png.length,
+          'Cache-Control': 'no-store',
+          'Access-Control-Allow-Origin': '*'
+        });
+        return res.end(png);
+      }
+
+      // 19. POST /api/ai/assistant - Ask the live business assistant
+      if (pathname === '/api/ai/assistant' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const question = body.message || body.question || '';
+        const result = await assistant.answerQuestion(db, question, body.history || []);
+        return sendJson(res, 200, { success: true, ...result });
+      }
+
+      // 20. GET /api/whatsapp/status - Provider, recipients and recent activity
+      if (pathname === '/api/whatsapp/status' && method === 'GET') {
+        const status = await whatsapp.whatsappStatus(db);
+        return sendJson(res, 200, { success: true, status });
+      }
+
+      // 20b. POST /api/whatsapp/settings - Save manager numbers, time and alerts
+      if (pathname === '/api/whatsapp/settings' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const rawList = Array.isArray(body.recipients)
+          ? body.recipients.join(',')
+          : String(body.recipients || '');
+        const numbers = [...new Set(
+          rawList.split(/[\s,;]+/).map(whatsapp.normalizePhone).filter(Boolean)
+        )];
+        const invalid = numbers.filter(n => n.length < 9 || n.length > 15);
+        if (invalid.length) {
+          return sendJson(res, 400, {
+            success: false,
+            message: `Invalid WhatsApp number(s): ${invalid.join(', ')}. Use international format, e.g. +250788123456.`
+          });
+        }
+
+        const reportTime = String(body.reportTime || '').trim();
+        if (reportTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(reportTime)) {
+          return sendJson(res, 400, {
+            success: false,
+            message: 'Report time must be in 24-hour HH:MM format, e.g. 20:30.'
+          });
+        }
+
+        const alertsEnabled = body.alertsEnabled === undefined
+          ? await whatsapp.getAlertsEnabled(db)
+          : Boolean(body.alertsEnabled === true || body.alertsEnabled === 'true' || body.alertsEnabled === 1 || body.alertsEnabled === '1');
+
+        await db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
+          .run('whatsapp_recipients', numbers.join(','));
+        if (reportTime) {
+          await db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
+            .run('whatsapp_daily_time', reportTime);
+        }
+        await db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
+          .run('whatsapp_alerts_enabled', alertsEnabled ? 'true' : 'false');
+
+        const status = await whatsapp.whatsappStatus(db);
+        return sendJson(res, 200, {
+          success: true,
+          message: numbers.length
+            ? `Saved ${numbers.length} manager number${numbers.length === 1 ? '' : 's'}.`
+            : 'Saved. Add at least one manager number to send reports.',
+          status
+        });
+      }
+
+      // 20c. POST /api/whatsapp/test - Send a test message
+      if (pathname === '/api/whatsapp/test' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const storeName = await dailyReport.buildDailySnapshot(db).then(s => s.storeName).catch(() => 'Aslan Supermarket');
+        const result = await whatsapp.sendText(
+          db,
+          `✅ *${storeName}* WhatsApp alerts are working.\nThis is a test message from Aslan POS.\n${new Date().toLocaleString('en-GB', { timeZone: REPORT_TIMEZONE })}`,
+          { recipients: body.to ? [body.to] : undefined, kind: 'test' }
+        );
+        const mode = whatsapp.providerSetup().mode;
+        return sendJson(res, 200, {
+          success: true,
+          mode,
+          message: mode === 'preview'
+            ? 'Test captured in preview mode. Add provider credentials to send it for real.'
+            : 'Test message sent.',
+          results: result.results || [],
+          serverMessage: result.message
+        });
+      }
+
+      // 20d. POST /api/whatsapp/send-report - Send today's report on demand
+      if (pathname === '/api/whatsapp/send-report' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        const result = await whatsapp.sendDailyReport(db, {
+          date: body.date,
+          force: body.force !== false
+        });
+        return sendJson(res, 200, { success: result.ok !== false, ...result });
+      }
+
+      // 21. GET /api/whatsapp/webhook - Meta Cloud API verification handshake
+      if (pathname === '/api/whatsapp/webhook' && method === 'GET') {
+        const mode = parsedUrl.query['hub.mode'];
+        const token = parsedUrl.query['hub.verify_token'];
+        const challenge = parsedUrl.query['hub.challenge'];
+        const expected = process.env.WHATSAPP_VERIFY_TOKEN || '';
+        if (mode === 'subscribe' && expected && token === expected) {
+          res.writeHead(200, { 'Content-Type': 'text/plain' });
+          return res.end(String(challenge || ''));
+        }
+        return sendJson(res, 403, {
+          success: false,
+          message: expected
+            ? 'Webhook verification failed. Check WHATSAPP_VERIFY_TOKEN.'
+            : 'Set WHATSAPP_VERIFY_TOKEN on the server to enable webhook verification.'
+        });
+      }
+
+      // 21b. POST /api/whatsapp/webhook - Incoming WhatsApp chat message
+      if (pathname === '/api/whatsapp/webhook' && method === 'POST') {
+        const raw = await readRawBody(req);
+        let payload = {};
+        try {
+          payload = raw ? JSON.parse(raw) : {};
+        } catch (e) {
+          return sendJson(res, 400, { success: false, message: 'Invalid JSON payload' });
+        }
+
+        const appSecret = process.env.WHATSAPP_APP_SECRET || '';
+        if (appSecret) {
+          const signature = String(req.headers['x-hub-signature-256'] || '');
+          const expected = `sha256=${crypto.createHmac('sha256', appSecret).update(raw).digest('hex')}`;
+          const sigBuf = Buffer.from(signature);
+          const expBuf = Buffer.from(expected);
+          if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+            return sendJson(res, 401, { success: false, message: 'Invalid webhook signature' });
+          }
+        }
+
+        const result = await whatsapp.handleIncoming(db, payload);
+        return sendJson(res, 200, { success: true, ...result });
+      }
+
+      // 22. GET/POST /api/cron/daily-report - 20:30 report (Vercel Cron)
+      if (pathname === '/api/cron/daily-report' && (method === 'GET' || method === 'POST')) {
+        if (!cronAuthorized(req, parsedUrl)) {
+          return sendJson(res, 401, { success: false, message: 'Unauthorized cron request' });
+        }
+        const result = await whatsapp.sendDailyReport(db, { force: false });
+        return sendJson(res, 200, { success: result.ok !== false, ...result });
+      }
+
       // Fallback for unmatched API routes
       return sendJson(res, 404, { success: false, message: 'API route not found' });
     } catch (err) {
@@ -1252,6 +1472,48 @@ async function handleRequest(req, res) {
 
   // --- STATIC FILES ---
   serveStatic(req, res, pathname);
+}
+
+let schedulerTimer = null;
+let lastScheduledKey = '';
+
+async function runScheduledReport() {
+  try {
+    const db = await getDb();
+    const now = new Date();
+    const dateKey = new Intl.DateTimeFormat('en-CA', {
+      timeZone: REPORT_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(now);
+    const timeNow = new Intl.DateTimeFormat('en-GB', {
+      timeZone: REPORT_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false, hourCycle: 'h23'
+    }).format(now);
+    const target = await whatsapp.getReportTime(db);
+    const key = `${dateKey} ${target}`;
+
+    if (timeNow < target || lastScheduledKey === key) return;
+    lastScheduledKey = key;
+
+    const result = await whatsapp.sendDailyReport(db, { force: false });
+    if (result.skipped) {
+      console.log(`[WhatsApp] Daily report skipped: ${result.message || 'already sent'}`);
+    } else if (result.ok) {
+      console.log(`[WhatsApp] Daily report (${result.mode}) queued for ${result.recipients.length} manager(s).`);
+    } else {
+      console.warn(`[WhatsApp] Daily report failed: ${result.message || 'unknown error'}`);
+    }
+  } catch (err) {
+    console.warn('[WhatsApp] Scheduled report failed:', err.message);
+  }
+}
+
+function startDailyScheduler() {
+  if (process.env.VERCEL) return; // Vercel Cron calls /api/cron/daily-report instead.
+  if (schedulerTimer) return;
+  schedulerTimer = setInterval(() => { runScheduledReport(); }, 45000);
+  if (schedulerTimer.unref) schedulerTimer.unref();
+  const kick = setTimeout(() => { runScheduledReport(); }, 8000);
+  if (kick.unref) kick.unref();
+  console.log(`[WhatsApp] Daily report scheduler active (${REPORT_TIMEZONE}).`);
 }
 
 let server = null;
@@ -1272,6 +1534,8 @@ if (require.main === module) {
     console.log(`  Other devices on the same Wi-Fi can connect directly!`);
     console.log(`====================================================`);
   });
+
+  startDailyScheduler();
 }
 
 // Export handleRequest as a function so Vercel can invoke server.js directly as the root entrypoint
