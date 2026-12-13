@@ -19,7 +19,7 @@
   let searchInput, productsGrid, noProductsMsg, categoryPills;
   let cartTableBody, cartEmptyState, cartItemCount;
   let cartSubtotalElem, cartDiscountInput, cartDiscountType, cartDiscountValElem;
-  let cartTaxRateDisplay, cartTaxValElem, cartGrandTotalElem;
+  let cartGrandTotalElem;
   let cashTenderInput, changeDueDisplay, btnCompleteSale;
   let activePaymentMethod = 'Cash';
 
@@ -38,8 +38,6 @@
     cartDiscountInput = document.getElementById('cartDiscountInput');
     cartDiscountType = document.getElementById('cartDiscountType');
     cartDiscountValElem = document.getElementById('cartDiscountVal');
-    cartTaxRateDisplay = document.getElementById('cartTaxRateDisplay');
-    cartTaxValElem = document.getElementById('cartTaxVal');
     cartGrandTotalElem = document.getElementById('cartGrandTotal');
 
     cashTenderInput = document.getElementById('cashTenderInput');
@@ -53,15 +51,8 @@
     loadProducts();
   }
 
-  function getTaxRate() {
-    const parsed = parseFloat(storeSettings.tax_rate);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 18.0;
-  }
-
   function setSettings(settings) {
     storeSettings = settings || {};
-    const taxRate = getTaxRate();
-    if (cartTaxRateDisplay) cartTaxRateDisplay.textContent = `${taxRate}%`;
     calculateTotals();
   }
 
@@ -472,7 +463,7 @@
     calculateTotals();
   }
 
-  // Calculate Subtotal, Discount, Tax, Grand Total
+  // Calculate Subtotal, Discount, Grand Total
   function calculateTotals() {
     let subtotal = 0;
     for (const item of cart) {
@@ -491,14 +482,10 @@
     }
     discount = Math.min(subtotal, Math.max(0, discount));
 
-    const taxableAmount = Math.max(0, subtotal - discount);
-    const taxRate = getTaxRate();
-    const tax = (taxableAmount * taxRate) / 100;
-    const grandTotal = taxableAmount + tax;
+    const grandTotal = Math.max(0, subtotal - discount);
 
     if (cartSubtotalElem) cartSubtotalElem.textContent = formatMoney(subtotal);
     if (cartDiscountValElem) cartDiscountValElem.textContent = '-' + formatMoney(discount);
-    if (cartTaxValElem) cartTaxValElem.textContent = formatMoney(tax);
     if (cartGrandTotalElem) cartGrandTotalElem.textContent = formatMoney(grandTotal);
 
     updateChangeDue();
@@ -516,10 +503,7 @@
     else discount = discVal;
     discount = Math.min(subtotal, Math.max(0, discount));
 
-    const taxable = Math.max(0, subtotal - discount);
-    const taxRate = getTaxRate();
-    const tax = (taxable * taxRate) / 100;
-    return taxable + tax;
+    return Math.max(0, subtotal - discount);
   }
 
   // Calculate live change due for cash payments
@@ -569,7 +553,7 @@
       amountPaid = grandTotal;
     }
 
-    // Calculate discount and tax
+    // Calculate discount
     let subtotal = 0;
     for (const item of cart) subtotal += item.selling_price * item.quantity;
     let discount = 0;
@@ -578,9 +562,6 @@
     if (discType === 'percent') discount = (subtotal * discVal) / 100;
     else discount = discVal;
     discount = Math.min(subtotal, Math.max(0, discount));
-
-    const taxRate = getTaxRate();
-    const tax = ((subtotal - discount) * taxRate) / 100;
 
     const customerInput = document.getElementById('cartCustomerName');
     const customerName = customerInput ? customerInput.value.trim() : 'Walk-in Customer';
@@ -596,7 +577,7 @@
         quantity: item.quantity
       })),
       discount,
-      tax,
+      tax: 0,
       payment_method: activePaymentMethod,
       amount_paid: amountPaid,
       customer_name: customerName,

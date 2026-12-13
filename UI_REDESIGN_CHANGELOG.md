@@ -255,6 +255,17 @@ Added a camera-first way to create inventory products with NVIDIA NIM vision rec
 
 ---
 
+## Stage 18 — Remove VAT/tax from the POS cart
+
+The cashier cart no longer adds tax. Subtotal, discount and TOTAL DUE remain, and the total is now `subtotal − discount` exactly.
+
+- Removed the **Tax (18%)** summary row from the POS cart.
+- Removed the tax rate lookup, tax calculation and tax display from `pos.js`.
+- Checkout now submits `tax: 0`, so stored orders and printed receipts match the cart total (the receipt already hides the tax line when it is zero).
+- The tax rate field in Settings and the historical Tax column are untouched.
+
+---
+
 ## What was intentionally NOT changed (to preserve functionality)
 
 - All API routes and server logic (`server.js`, `database.js`, `api/index.js`).
