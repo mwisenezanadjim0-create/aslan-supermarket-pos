@@ -93,9 +93,13 @@
   <!-- FLOATING GLASS DOCK NAVIGATION -->
   <nav class="floating-dock-wrapper no-print">
     <div class="floating-dock">
-      <button class="dock-item active" data-tab="pos" id="tabBtnPos" title="POS Register (F1)">
+      <button class="dock-item active" data-tab="dashboard" id="tabBtnDashboard" title="Dashboard">
+        <span class="dock-icon"><span class="icon-wrap" data-icon="layout-grid" data-size="16"></span></span>
+        <span class="dock-label">Dashboard</span>
+      </button>
+      <button class="dock-item" data-tab="pos" id="tabBtnPos" title="POS Register (F1)">
         <span class="dock-icon"><span class="icon-wrap" data-icon="store" data-size="16"></span></span>
-        <span class="dock-label">POS Register</span>
+        <span class="dock-label">POS</span>
         <span class="dock-kbd">F1</span>
       </button>
       <button class="dock-item" data-tab="inventory" id="tabBtnInventory" title="Inventory (F2)">
@@ -111,7 +115,7 @@
       </button>
       <button class="dock-item" data-tab="history" id="tabBtnHistory" title="Sales History (F4)">
         <span class="dock-icon"><span class="icon-wrap" data-icon="history" data-size="16"></span></span>
-        <span class="dock-label">Sales History</span>
+        <span class="dock-label">History</span>
         <span class="dock-kbd">F4</span>
       </button>
       <button class="dock-item" data-tab="settings" id="tabBtnSettings" title="Settings (F5)">
@@ -389,12 +393,17 @@
         <div class="pos-products-panel">
           <div class="pos-search-card">
             <div class="search-input-wrapper">
-              <span class="search-icon" data-icon="search" data-size="18"></span>
-              <input type="text" id="posSearchInput" class="form-control pos-search-input"
-                     placeholder="Scan barcode or search product by name / SKU..."
-                     autocomplete="off" autofocus>
+              <div class="pos-search-field">
+                <span class="search-icon" data-icon="search" data-size="18"></span>
+                <input type="text" id="posSearchInput" class="form-control pos-search-input"
+                       placeholder="Scan barcode or search product by name / SKU..."
+                       autocomplete="off" autofocus>
+              </div>
               <button class="btn btn-primary" id="btnOpenCamScanner" title="Scan barcode using camera">
                 <span class="icon-wrap" data-icon="camera" data-size="16"></span> Scan
+              </button>
+              <button class="btn btn-outline" id="btnQuickSellScan" title="Scan a product with the camera, set the price and sell it">
+                <span class="icon-wrap" data-icon="sparkles" data-size="16"></span> Scan &amp; Sell
               </button>
             </div>
             <div class="scanner-status-indicator">
@@ -1081,6 +1090,75 @@
     </div>
   </div>
 
+  <!-- 2c. QUICK SELL (SCAN & SELL) MODAL -->
+  <div class="modal-backdrop" id="quickSellModal" style="display:none;">
+    <div class="modal-box quick-sell-modal">
+      <div class="modal-header">
+        <h3><span class="icon-wrap" data-icon="sparkles" data-size="18"></span> Scan &amp; Sell</h3>
+        <button class="btn-close" id="btnCloseQuickSell">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="ai-camera-stage" id="qsCameraStage">
+          <video id="qsVideo" autoplay playsinline muted></video>
+          <img id="qsPreview" alt="Scanned product" style="display:none;">
+          <div class="ai-camera-status" id="qsStatus">Starting camera…</div>
+        </div>
+
+        <div class="ai-scan-actions">
+          <button type="button" class="btn btn-primary" id="btnQsScan">
+            <span class="icon-wrap" data-icon="camera" data-size="16"></span> Scan product
+          </button>
+          <button type="button" class="btn btn-outline" id="btnQsRetake" style="display:none;">Retake</button>
+          <label class="btn btn-outline ai-upload-label" for="qsFile">Upload photo</label>
+          <input type="file" id="qsFile" accept="image/*" capture="environment" hidden>
+        </div>
+
+        <p class="text-muted ai-scan-help">
+          Scan once to read the product with AI, and the barcode is picked up automatically. If the name or barcode already exists we sell that product; otherwise it is added to inventory with the price you enter. Each sale prints its own ticket.
+        </p>
+
+        <div id="qsNote" class="ai-scan-note" style="display:none;"></div>
+
+        <div class="form-row">
+          <div class="form-group col-7">
+            <label>Product Name *</label>
+            <input type="text" id="qsName" class="form-control" placeholder="Scan or type the product name" autocomplete="off">
+          </div>
+          <div class="form-group col-5">
+            <label>Barcode / SKU</label>
+            <div class="input-with-button">
+              <input type="text" id="qsBarcode" class="form-control" placeholder="Scan or generate" autocomplete="off">
+              <button type="button" class="btn btn-outline btn-sm" id="btnQsGenerateBarcode">Generate</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group col-5">
+            <label>Selling Price (RWF) *</label>
+            <input type="number" id="qsPrice" class="form-control" min="0" step="1" inputmode="numeric" placeholder="0">
+          </div>
+          <div class="form-group col-3">
+            <label>Qty</label>
+            <input type="number" id="qsQty" class="form-control" min="1" step="1" value="1" inputmode="numeric">
+          </div>
+          <div class="form-group col-4">
+            <label>Total</label>
+            <div id="qsTotal" class="quick-sell-total">0 RWF</div>
+          </div>
+        </div>
+
+        <div id="qsFeedback" class="ai-scan-feedback" style="display:none;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnQsCancel">Cancel</button>
+        <button type="button" class="btn btn-success" id="btnQsSell">
+          <span class="icon-wrap" data-icon="printer" data-size="16"></span> Sell &amp; print ticket
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 3. RESTOCK PRODUCT MODAL -->
   <div class="modal-backdrop" id="restockModal" style="display:none;">
     <div class="modal-box modal-sm">
@@ -1441,6 +1519,7 @@
   <script src="/js/pos.js"></script>
   <script src="/js/inventory.js"></script>
   <script src="/js/product-ai.js"></script>
+  <script src="/js/quick-sell.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/dashboard.js"></script>
   <script src="/js/auth.js"></script>

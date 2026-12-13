@@ -710,6 +710,7 @@
   window.POS = {
     init,
     setSettings,
+    getSettings: () => storeSettings,
     loadProducts,
     handleBarcodeScanned,
     updateQty: updateCartQuantity,

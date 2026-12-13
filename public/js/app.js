@@ -97,6 +97,7 @@
     }
     if (window.Inventory) window.Inventory.init();
     if (window.ProductAI) window.ProductAI.init();
+    if (window.QuickSell) window.QuickSell.init();
     if (window.Reports) window.Reports.init();
     if (window.Dashboard) window.Dashboard.init();
     if (window.Auth) window.Auth.init();
@@ -197,6 +198,12 @@
       });
     });
 
+    // The first paint shows the dashboard, so make both navigation bars agree
+    // (the dock markup used to default to POS, which is only right on desktop).
+    document.querySelectorAll('.dock-item, .top-nav-item').forEach(tab => {
+      tab.classList.toggle('active', tab.getAttribute('data-tab') === currentTab);
+    });
+
     const brandLogoHome = document.getElementById('brandLogoHome');
     if (brandLogoHome) {
       brandLogoHome.addEventListener('click', () => switchTab('dashboard'));
@@ -277,6 +284,11 @@
     });
     setPageTitle(tabName);
 
+    // On phones, open each tab at the top instead of mid-page.
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+
     document.querySelectorAll('.tab-view').forEach(v => {
       v.classList.toggle('active', v.id === `view-${tabName}`);
     });
@@ -286,7 +298,10 @@
       if (window.Dashboard && window.Dashboard.load) window.Dashboard.load();
     } else if (tabName === 'pos') {
       const searchBox = document.getElementById('posSearchInput');
-      if (searchBox) setTimeout(() => searchBox.focus(), 50);
+      // Auto-focus is helpful on desktop but pops the keyboard on phones.
+      if (searchBox && window.matchMedia('(min-width: 901px)').matches) {
+        setTimeout(() => searchBox.focus(), 50);
+      }
     } else if (tabName === 'inventory') {
       if (window.Inventory && window.Inventory.loadProducts) window.Inventory.loadProducts();
     } else if (tabName === 'reports') {

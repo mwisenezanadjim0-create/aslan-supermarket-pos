@@ -342,13 +342,19 @@
     }
 
     const ctx = chartCanvas.getContext('2d');
-    const width = chartCanvas.parentElement.clientWidth || 800;
-    const height = 300;
+    const containerWidth = chartCanvas.parentElement ? chartCanvas.parentElement.clientWidth : 0;
+    const width = Math.max(260, Math.round(containerWidth || 800));
+    // Shorter chart on phones so it fits without dominating the screen.
+    const height = width < 520 ? 240 : 300;
 
-    // Scale for crisp retina displays
+    // Scale the backing store for crisp retina displays, but keep the CSS size
+    // at the measured width/height. Without this, a devicePixelRatio of 2
+    // doubles the canvas on screen and clips the right half of the chart.
     const dpr = window.devicePixelRatio || 1;
-    chartCanvas.width = width * dpr;
-    chartCanvas.height = height * dpr;
+    chartCanvas.width = Math.round(width * dpr);
+    chartCanvas.height = Math.round(height * dpr);
+    chartCanvas.style.width = '100%';
+    chartCanvas.style.height = `${height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     if (!items || items.length === 0) {

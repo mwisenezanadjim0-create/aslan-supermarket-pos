@@ -54,6 +54,17 @@ Go to **Inventory → AI Scan** (or **Add Product → Scan with camera**), show 
 
 The API key stays on the server and is never sent to the browser.
 
+### Scan & Sell (POS)
+
+On the **POS** screen, **Scan & Sell** beside the search bar sells a product in one pass:
+
+1. **Scan product** with the camera — NVIDIA AI reads the name, category, unit and price, and the barcode is detected in the same frame (or with a USB scanner / typed by hand).
+2. **Match:** the sale reuses an existing product when the barcode matches first, then an exact product name. Otherwise the item is added to inventory with the scanned details.
+3. **Price and quantity** stay editable; the total updates live. Editing the price of an existing product updates its shelf price.
+4. **Sell & print ticket** records the order, deducts stock and prints the receipt immediately, regardless of the Settings auto-print toggle.
+
+Camera capture needs HTTPS or `localhost`; **Upload photo** is the fallback on plain LAN HTTP.
+
 ---
 
 ## 🔌 Hardware Setup: USB Barcode Scanner & Epson Receipt Printer

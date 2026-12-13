@@ -94,10 +94,13 @@ h1, h2, h3, h4, h5, h6 {
   border: 2px solid transparent;
 }
 
-/* Hide legacy floating dock since top black pill nav is primary */
-.floating-dock-wrapper,
-.dock-smoke {
-  display: none !important;
+/* Desktop: the top black pill nav is primary, so the floating dock is hidden.
+   Below 900px the dock becomes the primary navigation (see responsive block). */
+@media (min-width: 901px) {
+  .floating-dock-wrapper,
+  .dock-smoke {
+    display: none !important;
+  }
 }
 
 .app-main {
@@ -1416,21 +1419,23 @@ h1, h2, h3, h4, h5, h6 {
 
 @media (max-width: 900px) {
   .app-header {
-    position: relative;
-    height: auto;
-    flex-wrap: wrap;
-    padding: 8px 12px;
+    position: sticky;
+    top: 0;
+    height: 58px;
+    flex-wrap: nowrap;
+    padding: 0 12px;
     gap: 8px;
   }
   .header-center-nav {
-    order: 3;
-    width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-    justify-content: flex-start;
-  }
-  .header-center-nav::-webkit-scrollbar {
     display: none;
+  }
+  .brand-name-text {
+    display: block;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    max-width: 148px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .store-info-row {
     flex-direction: column;
@@ -1749,7 +1754,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ===================================================================
-   AI PRODUCT SCAN � camera capture matched to the light theme
+   AI PRODUCT SCAN — camera capture matched to the light theme
    =================================================================== */
 .ai-scan-bar {
   display: flex;
@@ -1931,5 +1936,253 @@ h1, h2, h3, h4, h5, h6 {
   .ai-filled,
   .ai-spinner {
     animation: none;
+  }
+}
+
+/* ===================================================================
+   RESPONSIVE CANVAS + GRID SAFETY
+   =================================================================== */
+#salesChartCanvas {
+  display: block;
+  width: 100% !important;
+  max-width: 100%;
+}
+
+.dash-main-grid > *,
+.dash-panel,
+.dash-orders-panel,
+.chart-bars-area {
+  min-width: 0;
+}
+
+/* ===================================================================
+   MOBILE / SMALL-TABLET SHELL
+   The floating dock becomes the primary bottom navigation below 900px.
+   =================================================================== */
+@media (max-width: 900px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  .app-main {
+    padding: 10px 12px calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .floating-dock-wrapper {
+    display: block !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    transform: none !important;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, rgba(245, 245, 248, 0) 0%, rgba(245, 245, 248, 0.92) 55%, #F5F5F8 100%);
+    z-index: 120;
+  }
+
+  .floating-dock {
+    display: flex;
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 5px;
+    border-radius: 18px;
+  }
+
+  .dock-item {
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 50px;
+    padding: 6px 2px;
+    font-size: 10px;
+    border-radius: 13px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .dock-label {
+    display: block;
+    font-size: 9.5px;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .dock-kbd {
+    display: none;
+  }
+
+  .dock-icon .icon-wrap {
+    display: inline-flex;
+  }
+
+  .dock-item.active .dock-icon {
+    transform: scale(1.08);
+  }
+
+  .dock-badge {
+    position: absolute;
+    top: 2px;
+    right: calc(50% - 30px);
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 9px;
+  }
+
+  body:has(#view-pos.active) .floating-dock-wrapper {
+    left: 0 !important;
+  }
+
+  .header-circle-btn,
+  .user-avatar-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .table-responsive-card,
+  .dash-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 480px) {
+  .page-header-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .page-header-actions .btn {
+    width: 100%;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  #btnExportInventoryCSV {
+    grid-column: 1 / -1;
+  }
+
+  .cart-card {
+    min-height: 0;
+  }
+
+  .cart-items-wrapper {
+    max-height: 42vh;
+  }
+
+  .modal-box {
+    max-height: calc(100dvh - 1.5rem);
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .app-main {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
+/* ===================================================================
+   SCAN & SELL — POS quick-sale sheet
+   =================================================================== */
+.quick-sell-modal {
+  max-width: 640px;
+}
+
+/* Keep every modal above the floating dock on small screens. */
+.modal-backdrop {
+  z-index: 400 !important;
+}
+
+.quick-sell-total {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #EEEEF2;
+  border-radius: 10px;
+  background: #F5F5F8;
+  color: #151515;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.quick-sell-modal .form-row {
+  gap: 10px;
+}
+
+.quick-sell-modal .form-group {
+  min-width: 0;
+}
+
+#btnQuickSellScan {
+  white-space: nowrap;
+}
+
+/* Let the search box keep a useful width and let the two scan buttons sit
+   beside it on desktop, or stack neatly under it on phones. */
+.search-input-wrapper {
+  flex-wrap: wrap;
+}
+
+.pos-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.pos-search-field .search-icon {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.pos-search-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .scanner-status-indicator > span:last-child {
+    display: none;
+  }
+
+  .pos-search-field {
+    flex: 1 1 100%;
+  }
+
+  .search-input-wrapper > .btn {
+    flex: 1 1 0;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .quick-sell-modal .form-row {
+    flex-direction: column;
+  }
+
+  .quick-sell-modal .form-group {
+    width: 100%;
+  }
+
+  .quick-sell-modal .ai-scan-actions .btn,
+  .quick-sell-modal .ai-scan-actions .ai-upload-label {
+    flex: 1 1 0;
+    justify-content: center;
   }
 }

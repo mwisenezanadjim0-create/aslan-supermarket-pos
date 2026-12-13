@@ -267,6 +267,34 @@ The cashier cart no longer adds tax. Subtotal, discount and TOTAL DUE remain, an
 
 ---
 
+## Stage 19 — All-device layout + mobile dock
+
+The shell is now usable from a 320 px phone up to a desktop without horizontal scrolling.
+
+- **Bottom dock on small screens:** below 900 px the floating dock becomes the primary navigation (Dashboard, POS, Inventory, Reports, History, Settings) with icons and labels, safe-area padding for iPhone home bars, and the top pill nav hidden.
+- **Correct active tab on load:** both nav bars now sync to the visible dashboard instead of the dock starting on POS. Switching tabs scrolls back to the top on phones and no longer auto-focuses the POS search (which used to pop the keyboard).
+- **Chart fix (`salesChartCanvas`):** the canvas now keeps its CSS size equal to the measured container, so Retina/phone screens no longer render it twice as wide and clip the right half. Chart height is 240 px on phones and 300 px elsewhere, and it repaints on resize/orientation change.
+- **Overflow fixes:** dashboard grid children can shrink (`min-width: 0`), the Sales Overview chart fits a 320 px screen, and the page stays at viewport width.
+- **Mobile polish:** inventory/reports action buttons form a tidy 2-column grid, the POS cart no longer reserves 480 px of empty height, modals use `100dvh`, and header buttons have 40 px touch targets.
+
+---
+
+## Stage 20 — Scan & Sell (camera → barcode → ticket)
+
+Added a one-tap selling flow on the POS register for products that are scanned instead of searched.
+
+- **Where:** the new **Scan & Sell** button beside the POS search bar.
+- **Scan the product:** opens a camera sheet. **Scan product** captures a photo, reads the name/category/unit/price with NVIDIA AI, and tries to read the barcode from the same frame. **Upload photo** is the fallback when the camera is unavailable.
+- **Barcode:** the camera watches for a barcode while the sheet is open (Chrome `BarcodeDetector`), and a USB scanner or manual entry fills the same field. **Generate** creates a numeric SKU when the item has no barcode.
+- **Existing products win:** the sale resolves by barcode first, then by exact product name. A match reuses the inventory record and loads its shelf price; the cashier can edit the price, which updates that product's selling price before the sale.
+- **New products:** when neither the barcode nor the name exists, the item is added to inventory with the AI name/category/unit, the scanned barcode and the price entered by the cashier, then sold in the same action.
+- **Sell & print ticket:** posting the sale records the order line, deducts stock and sends the receipt straight to the printer (`ReceiptPrinter.preview(order, settings, true)`) without waiting for the Settings auto-print toggle.
+- **Safety:** out-of-stock items are blocked before checkout, a failed checkout removes the product that was just created, and every screen (POS grid, inventory, reports) refreshes after the sale.
+- **Layout:** the search bar now stacks as a full-width field with two equal scan buttons on phones, the camera panel collapses when permission is unavailable, and modals sit above the mobile dock.
+- Verified at 390×844 and 1440×900: existing-product barcode sale, name-match sale, new-product create-and-sell, receipt/print call, AI upload fill, no console errors.
+
+---
+
 ## What was intentionally NOT changed (to preserve functionality)
 
 - All API routes and server logic (`server.js`, `database.js`, `api/index.js`).

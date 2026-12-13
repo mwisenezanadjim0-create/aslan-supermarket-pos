@@ -146,6 +146,13 @@
     // Pulse visual status indicator
     flashScannerIndicator(barcode);
 
+    // When the Scan & Sell sheet is open, the scan fills its barcode field
+    // instead of being added to the ordinary POS cart.
+    if (window.QuickSell && typeof window.QuickSell.isOpen === 'function' && window.QuickSell.isOpen()) {
+      window.QuickSell.setBarcode(barcode);
+      return;
+    }
+
     // Forward to POS
     if (window.POS && typeof window.POS.handleBarcodeScanned === 'function') {
       window.POS.handleBarcodeScanned(barcode);
