@@ -2102,6 +2102,64 @@ h1, h2, h3, h4, h5, h6 {
   max-width: 640px;
 }
 
+.quick-sell-steps {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.quick-sell-steps li {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border: 1px solid #EEEEF2;
+  border-radius: 10px;
+  background: #FAFAFC;
+  color: #8B8B96;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.quick-sell-steps b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #E8E8EE;
+  color: #6E6E7A;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.quick-sell-steps li.is-active {
+  border-color: #BFE6D2;
+  background: #F1FBF6;
+  color: #127A4B;
+}
+
+.quick-sell-steps li.is-active b {
+  background: #127A4B;
+  color: #FFFFFF;
+}
+
+.quick-sell-steps li.is-done {
+  border-color: #D7EFE1;
+  color: #3C7A5C;
+}
+
+.quick-sell-steps li.is-done b {
+  background: #BFE6D2;
+  color: #127A4B;
+}
+
 /* Keep every modal above the floating dock on small screens. */
 .modal-backdrop {
   z-index: 400 !important;
@@ -2183,6 +2241,17 @@ h1, h2, h3, h4, h5, h6 {
   .quick-sell-modal .ai-scan-actions .btn,
   .quick-sell-modal .ai-scan-actions .ai-upload-label {
     flex: 1 1 0;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 380px) {
+  .quick-sell-modal .modal-footer {
+    flex-wrap: wrap;
+  }
+
+  .quick-sell-modal .modal-footer .btn {
+    flex: 1 1 100%;
     justify-content: center;
   }
 }

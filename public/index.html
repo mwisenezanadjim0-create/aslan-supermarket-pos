@@ -1098,6 +1098,12 @@
         <button class="btn-close" id="btnCloseQuickSell">&times;</button>
       </div>
       <div class="modal-body">
+        <ol class="quick-sell-steps" id="qsSteps">
+          <li class="is-active" data-step="1"><b>1</b> Product</li>
+          <li data-step="2"><b>2</b> Barcode</li>
+          <li data-step="3"><b>3</b> Sell</li>
+        </ol>
+
         <div class="ai-camera-stage" id="qsCameraStage">
           <video id="qsVideo" autoplay playsinline muted></video>
           <img id="qsPreview" alt="Scanned product" style="display:none;">
@@ -1106,7 +1112,7 @@
 
         <div class="ai-scan-actions">
           <button type="button" class="btn btn-primary" id="btnQsScan">
-            <span class="icon-wrap" data-icon="camera" data-size="16"></span> Scan product
+            <span class="icon-wrap" data-icon="camera" data-size="16"></span> Scan product name
           </button>
           <button type="button" class="btn btn-outline" id="btnQsRetake" style="display:none;">Retake</button>
           <label class="btn btn-outline ai-upload-label" for="qsFile">Upload photo</label>
@@ -1114,7 +1120,7 @@
         </div>
 
         <p class="text-muted ai-scan-help">
-          Scan once to read the product with AI, and the barcode is picked up automatically. If the name or barcode already exists we sell that product; otherwise it is added to inventory with the price you enter. Each sale prints its own ticket.
+          Step 1: scan the product with the camera so AI reads its name. Step 2: scan the barcode with your barcode scanner machine. Step 3: confirm the price and sell — the ticket prints automatically. If the barcode or name already exists we sell that product; otherwise it is added to inventory.
         </p>
 
         <div id="qsNote" class="ai-scan-note" style="display:none;"></div>
@@ -1122,12 +1128,12 @@
         <div class="form-row">
           <div class="form-group col-7">
             <label>Product Name *</label>
-            <input type="text" id="qsName" class="form-control" placeholder="Scan or type the product name" autocomplete="off">
+            <input type="text" id="qsName" class="form-control" placeholder="Scan with camera or type the product name" autocomplete="off">
           </div>
           <div class="form-group col-5">
             <label>Barcode / SKU</label>
             <div class="input-with-button">
-              <input type="text" id="qsBarcode" class="form-control" placeholder="Scan or generate" autocomplete="off">
+              <input type="text" id="qsBarcode" class="form-control" placeholder="Scan with barcode scanner" autocomplete="off">
               <button type="button" class="btn btn-outline btn-sm" id="btnQsGenerateBarcode">Generate</button>
             </div>
           </div>

@@ -56,14 +56,13 @@ The API key stays on the server and is never sent to the browser.
 
 ### Scan & Sell (POS)
 
-On the **POS** screen, **Scan & Sell** beside the search bar sells a product in one pass:
+On the **POS** screen, **Scan & Sell** beside the search bar sells a product in three steps:
 
-1. **Scan product** with the camera — NVIDIA AI reads the name, category, unit and price, and the barcode is detected in the same frame (or with a USB scanner / typed by hand).
-2. **Match:** the sale reuses an existing product when the barcode matches first, then an exact product name. Otherwise the item is added to inventory with the scanned details.
-3. **Price and quantity** stay editable; the total updates live. Editing the price of an existing product updates its shelf price.
-4. **Sell & print ticket** records the order, deducts stock and prints the receipt immediately, regardless of the Settings auto-print toggle.
+1. **Identify the product:** **Scan product name** with the camera — NVIDIA AI reads the name, category, unit and price.
+2. **Scan the barcode:** use the USB barcode scanner machine. The scan is routed straight into the barcode field, even while another field has focus. A new barcode is kept for the product being created; a known barcode loads that product. **Generate** creates a numeric SKU only when the item genuinely has no barcode.
+3. **Price and sell:** the selling price and quantity stay editable, the total updates live, and **Sell & print ticket** records the order, deducts stock and prints the receipt immediately.
 
-Camera capture needs HTTPS or `localhost`; **Upload photo** is the fallback on plain LAN HTTP.
+The sale reuses an existing product when the barcode matches, then an exact product name; otherwise the item is added to inventory with the scanned details. Camera capture needs HTTPS or `localhost`; **Upload photo** is the fallback on plain LAN HTTP.
 
 ---
 

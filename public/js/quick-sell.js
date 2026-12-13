@@ -1,15 +1,14 @@
-// public/js/quick-sell.js - One-tap "Scan & Sell" for the POS register.
-// Scan the product with the camera (NVIDIA AI reads the name and price), scan
-// or type its barcode, confirm the selling price, then sell it and print the
-// ticket. Existing products are reused by barcode or exact name; unknown
-// products are added to inventory before the sale.
+// public/js/quick-sell.js - Two-step "Scan & Sell" for the POS register.
+// Step 1: the camera identifies the product name with NVIDIA AI.
+// Step 2: the barcode scanner machine scans the barcode.
+// Step 3: the cashier confirms the selling price, sells, and the ticket prints.
+// Existing products are reused by barcode or exact name; unknown products are
+// added to inventory before the sale.
 (function (window) {
   'use strict';
 
   const MAX_IMAGE_WIDTH = 900;
   const JPEG_QUALITY = 0.82;
-  const BARCODE_POLL_MS = 350;
-  const BARCODE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code', 'itf'];
 
   let els = {};
   let stream = null;
@@ -18,10 +17,8 @@
   let isOpen = false;
   let lastFocused = null;
   let aiConfigured = null;
-  let barcodeDetector = null;
-  let barcodeTimer = null;
-  let barcodeSeen = false;
   let modalObserver = null;
+  let cameraRequest = 0;
   let aiMeta = { category: 'General', unit: 'pcs', cost: 0 };
 
   function byId(id) {
@@ -45,6 +42,7 @@
       btnCancel: byId('btnQsCancel'),
       btnClose: byId('btnCloseQuickSell'),
       btnGenerateBarcode: byId('btnQsGenerateBarcode'),
+      steps: byId('qsSteps'),
       name: byId('qsName'),
       barcode: byId('qsBarcode'),
       price: byId('qsPrice'),
@@ -120,6 +118,7 @@
     resetState();
     els.modal.style.display = 'flex';
     isOpen = true;
+    setStep(1);
 
     if (aiConfigured === false) {
       showFeedback('AI is not configured on this server. You can still type the product name, barcode and price.', 'error');
@@ -171,11 +170,11 @@
     if (els.btnRetake) els.btnRetake.style.display = 'none';
     hideFeedback();
     updateTotal();
+    setStep(1);
   }
 
   function startCamera() {
     capturedDataUrl = '';
-    barcodeSeen = false;
 
     if (els.stage) els.stage.style.display = 'flex';
     if (els.video) els.video.style.display = '';
@@ -200,18 +199,23 @@
 
     setStatus('Starting camera…');
     stopCamera();
+    const requestId = ++cameraRequest;
 
     navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false
     }).then(async (mediaStream) => {
+      if (requestId !== cameraRequest || !isOpen) {
+        mediaStream.getTracks().forEach(track => track.stop());
+        return;
+      }
       stream = mediaStream;
       if (els.stage) els.stage.style.display = 'flex';
       els.video.srcObject = stream;
       await els.video.play();
-      startBarcodeWatch();
-      setStatus('Camera ready — point at the product and tap “Scan product”. The barcode is detected automatically.');
+      setStatus('Camera ready — point at the product and tap “Scan product” so AI reads its name.');
     }).catch((err) => {
+      if (requestId !== cameraRequest || !isOpen) return;
       console.error('Quick-sell camera error:', err);
       hideStage();
       const reason = err && err.name === 'NotAllowedError'
@@ -226,7 +230,7 @@
   }
 
   function stopCamera() {
-    stopBarcodeWatch();
+    cameraRequest += 1;
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
       stream = null;
@@ -234,41 +238,22 @@
     if (els.video) els.video.srcObject = null;
   }
 
-  function startBarcodeWatch() {
-    if (!('BarcodeDetector' in window) || !els.video) return;
-    try {
-      barcodeDetector = barcodeDetector || new window.BarcodeDetector({ formats: BARCODE_FORMATS });
-    } catch (e) {
-      barcodeDetector = null;
-      return;
-    }
-
-    stopBarcodeWatch();
-    barcodeTimer = setInterval(async () => {
-      if (!isOpen || barcodeSeen || busy || !stream || !els.video || els.video.readyState < 2) return;
-      try {
-        const codes = await barcodeDetector.detect(els.video);
-        if (codes && codes.length) {
-          barcodeSeen = true;
-          stopBarcodeWatch();
-          const code = String(codes[0].rawValue || '').trim();
-          if (!code) return;
-          if (els.barcode) els.barcode.value = code;
-          if (window.App && window.App.playSound) window.App.playSound('scan');
-          setStatus(`Barcode scanned: ${code}`);
-          await lookupBarcode(false);
-        }
-      } catch (e) {
-        // Skip frames the detector cannot read.
-      }
-    }, BARCODE_POLL_MS);
+  function setStep(step) {
+    if (!els.steps) return;
+    els.steps.querySelectorAll('[data-step]').forEach(item => {
+      const value = Number(item.getAttribute('data-step'));
+      item.classList.toggle('is-active', value === step);
+      item.classList.toggle('is-done', value < step);
+    });
   }
 
-  function stopBarcodeWatch() {
-    if (barcodeTimer) {
-      clearInterval(barcodeTimer);
-      barcodeTimer = null;
-    }
+  function isTouchDevice() {
+    return window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  }
+
+  function focusPriceIfEmpty() {
+    if (isTouchDevice()) return;
+    if (els.price && !els.price.value) els.price.focus();
   }
 
   async function captureAndScan() {
@@ -290,36 +275,11 @@
 
     showPreview(capturedDataUrl);
     stopCamera();
-    setStatus('Reading the product…');
+    setStatus('Reading the product name…');
     if (els.btnScan) els.btnScan.style.display = 'none';
     if (els.btnRetake) els.btnRetake.style.display = '';
 
-    // A barcode may be readable from the same still frame.
-    if (!els.barcode || !els.barcode.value.trim()) {
-      const code = await detectBarcodeInCanvas(canvas);
-      if (code) {
-        if (els.barcode) els.barcode.value = code;
-        if (window.App && window.App.playSound) window.App.playSound('scan');
-        setStatus(`Barcode scanned: ${code}`);
-      }
-    }
-
-    const existing = await lookupBarcode(false);
-    if (existing) return;
-
     await recognizeProduct();
-  }
-
-  async function detectBarcodeInCanvas(canvas) {
-    if (!('BarcodeDetector' in window)) return '';
-    try {
-      const detector = barcodeDetector || new window.BarcodeDetector({ formats: BARCODE_FORMATS });
-      const codes = await detector.detect(canvas);
-      if (codes && codes.length) return String(codes[0].rawValue || '').trim();
-    } catch (e) {
-      // Not readable from this frame.
-    }
-    return '';
   }
 
   async function recognizeProduct() {
@@ -358,21 +318,22 @@
       highlightFields([els.name, els.price]);
 
       if (product.matched_product) {
-        showNote(`Matched “${product.matched_product.name}” already in inventory — price filled at ${formatRwf(product.selling_price)}. Edit it if needed.`, 'is-match');
-        // Sell the existing record when no different barcode was scanned.
-        if (els.barcode && !els.barcode.value.trim()) {
-          const byName = await findProductByName(product.matched_product.name);
-          if (byName && byName.barcode) els.barcode.value = byName.barcode;
-        }
+        showNote(`AI recognised “${product.matched_product.name}”, already in inventory — price filled at ${formatRwf(product.selling_price)}. Scan its barcode to confirm.`, 'is-match');
       } else if (product.price_source === 'ai') {
         showNote(`AI recognised “${product.name}” and estimated ${formatRwf(product.selling_price)}. Confirm or edit the price before selling.`, 'is-estimate');
       } else {
         showNote(`AI recognised “${product.name}”. Add the selling price before selling.`, 'is-missing');
       }
 
-      setStatus('Product read. Scan or type the barcode (tap Retake if it was not in the photo), confirm the price, then sell.');
-      if (!els.price || !els.price.value) {
-        if (els.price) els.price.focus();
+      const scanned = els.barcode ? els.barcode.value.trim() : '';
+      if (scanned) {
+        setStep(3);
+        setStatus(`Product name identified and barcode ${scanned} ready. Confirm the price, then sell.`);
+        focusPriceIfEmpty();
+      } else {
+        setStep(2);
+        setStatus('Product name identified. Now scan its barcode with the barcode scanner machine.');
+        if (!isTouchDevice() && els.barcode) els.barcode.focus();
       }
     } catch (err) {
       console.error('Quick-sell AI error:', err);
@@ -400,18 +361,7 @@
         if (els.btnScan) els.btnScan.style.display = 'none';
         if (els.btnRetake) els.btnRetake.style.display = '';
 
-        // A barcode may be visible in the uploaded photo.
-        if (els.barcode && !els.barcode.value.trim()) {
-          const img = await loadImage(dataUrl);
-          const code = img ? await detectBarcodeInCanvas(img) : '';
-          if (code) {
-            els.barcode.value = code;
-            if (window.App && window.App.playSound) window.App.playSound('scan');
-          }
-        }
-
-        const existing = await lookupBarcode(false);
-        if (!existing) await recognizeProduct();
+        await recognizeProduct();
       }).catch(() => showFeedback('That image could not be read. Try a different photo.', 'error'));
     };
     reader.onerror = () => showFeedback('That image could not be read. Try a different photo.', 'error');
@@ -438,15 +388,6 @@
     });
   }
 
-  function loadImage(src) {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-      img.src = src;
-    });
-  }
-
   function showPreview(dataUrl) {
     if (!els.preview) return;
     if (els.stage) els.stage.style.display = 'flex';
@@ -463,6 +404,13 @@
     if (!product) {
       if (showMessages) {
         showNote(`No product uses barcode “${code}”. It will be added with the name and price below.`, 'is-missing');
+      }
+      const hasName = Boolean(els.name && els.name.value.trim());
+      setStep(hasName ? 3 : 1);
+      if (hasName) {
+        setStatus(`Barcode ${code} is new — it will be saved with this product name and price.`);
+      } else {
+        setStatus(`Barcode ${code} is new. Scan the product with the camera or type its name.`);
       }
       return null;
     }
@@ -488,10 +436,11 @@
       showNote(`“${product.name}” is out of stock. Restock it before selling.`, 'is-missing');
       showFeedback(`Only ${product.stock} available in stock.`, 'error');
     } else {
-      showNote(`Found “${product.name}” in inventory (${product.stock} in stock). Price loaded — edit it if needed.`, 'is-match');
+      showNote(`Barcode matched “${product.name}” (${product.stock} in stock). Price loaded — edit it if needed.`, 'is-match');
       hideFeedback();
     }
-    setStatus(`Product found: ${product.name}. Confirm the price, then sell.`);
+    setStep(3);
+    setStatus(`Barcode matched “${product.name}”. Confirm the price, then sell.`);
   }
 
   async function findProductByBarcode(code) {
@@ -546,8 +495,9 @@
       return;
     }
     if (!barcode) {
-      barcode = generateBarcode();
-      if (els.barcode) els.barcode.value = barcode;
+      showFeedback('Scan the barcode with the barcode scanner machine first, or tap Generate if this product has none.', 'error');
+      if (els.barcode) els.barcode.focus();
+      return;
     }
 
     setBusy(true);
@@ -721,10 +671,11 @@
     open,
     close,
     isOpen: () => isOpen,
-    setBarcode: (code) => {
+    setBarcode: async (code) => {
       if (!isOpen) return;
       if (els.barcode) els.barcode.value = String(code || '').trim();
-      lookupBarcode(false);
+      if (window.App && window.App.playSound) window.App.playSound('scan');
+      await lookupBarcode(true);
     }
   };
 })(window);

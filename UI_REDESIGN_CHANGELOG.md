@@ -295,6 +295,20 @@ Added a one-tap selling flow on the POS register for products that are scanned i
 
 ---
 
+## Stage 21 — Scan & Sell split into camera-name + scanner-barcode steps
+
+Refined the flow so the camera is only used for product identification and the barcode always comes from the barcode scanner machine.
+
+- **Three visible steps:** a step strip in the sheet tracks **1 Product → 2 Barcode → 3 Sell**. The active step advances automatically after AI recognition and after a barcode resolves.
+- **Camera reads the name:** **Scan product name** / **Upload photo** sends the frame to NVIDIA AI and fills the name, category, unit and suggested price. The camera no longer tries to read barcodes.
+- **Scanner machine reads the barcode:** once the name is identified the sheet asks for the barcode and focuses the field on desktop. A USB scanner scan is routed from the global listener straight into the barcode field, even if the price or name field has focus; manual typing and Enter still work.
+- **Scan-first is allowed:** scanning the barcode before the photo works too — a known barcode loads the product immediately, a new one waits for the camera/typed name.
+- **Barcode is required to sell:** **Sell & print ticket** asks for a barcode instead of silently inventing one; **Generate** remains the explicit fallback for products that truly have no barcode.
+- **Existing-product lookup stays:** known barcode → load shelf price; unknown barcode + existing name → reuse that product; otherwise create the product with the scanned barcode and sell.
+- Verified at 390×844 and 1440×900: name-first then scanner barcode, barcode-first, new barcode + new name, unknown barcode + existing name, missing-barcode guard, receipt/print call, no console errors.
+
+---
+
 ## What was intentionally NOT changed (to preserve functionality)
 
 - All API routes and server logic (`server.js`, `database.js`, `api/index.js`).
