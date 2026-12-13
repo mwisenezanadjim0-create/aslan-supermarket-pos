@@ -114,6 +114,192 @@ function serveStatic(req, res, pathname) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// AI PRODUCT RECOGNITION (NVIDIA NIM, OpenAI-compatible vision endpoint)
+// ---------------------------------------------------------------------------
+const NVIDIA_API_URL = process.env.NVIDIA_API_URL || 'https://integrate.api.nvidia.com/v1/chat/completions';
+const PRODUCT_CATEGORIES = ['General', 'Beverages', 'Food & Groceries', 'Dairy', 'Bakery', 'Snacks', 'Produce', 'Household', 'Hygiene & Beauty'];
+const PRODUCT_UNITS = ['pcs', 'bottle', 'pack', 'loaf', 'kg', 'can', 'box'];
+const VISION_MODELS = [...new Set([
+  process.env.NVIDIA_VISION_MODEL,
+  'meta/llama-3.2-90b-vision-instruct',
+  'meta/llama-3.2-11b-vision-instruct',
+  'microsoft/phi-3.5-vision-instruct'
+].filter(Boolean))];
+
+function nvidiaApiKey() {
+  return process.env.NVIDIA_API_KEY || process.env.NVIDIA_NIM_API_KEY || '';
+}
+
+function normalizeProductName(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Lightweight name matching so a recognised label can inherit the price of the
+// same product already sold in this store.
+function nameSimilarity(a, b) {
+  const na = normalizeProductName(a);
+  const nb = normalizeProductName(b);
+  if (!na || !nb) return 0;
+  if (na === nb) return 1;
+  if (na.includes(nb) || nb.includes(na)) {
+    const ratio = Math.min(na.length, nb.length) / Math.max(na.length, nb.length);
+    return 0.78 + ratio * 0.2;
+  }
+  const ta = new Set(na.split(' ').filter(t => t.length > 1));
+  const tb = new Set(nb.split(' ').filter(t => t.length > 1));
+  let shared = 0;
+  for (const token of ta) if (tb.has(token)) shared += 1;
+  const union = new Set([...ta, ...tb]).size || 1;
+  return Math.min(0.75, (shared / union) * 1.15);
+}
+
+function extractJsonObject(text) {
+  if (!text) return null;
+  const fenced = String(text).match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const source = fenced ? fenced[1] : String(text);
+  const start = source.indexOf('{');
+  const end = source.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  try {
+    return JSON.parse(source.slice(start, end + 1));
+  } catch (e) {
+    return null;
+  }
+}
+
+function clampPrice(value) {
+  const n = Math.round(Number(value) || 0);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, 50000000);
+}
+
+function sanitizeCategory(value, fallback) {
+  const raw = String(value || '').trim();
+  if (!raw) return fallback || 'General';
+  const known = PRODUCT_CATEGORIES.find(c => c.toLowerCase() === raw.toLowerCase());
+  return known || raw.slice(0, 40);
+}
+
+function sanitizeUnit(value, fallback) {
+  const raw = String(value || '').trim().toLowerCase();
+  return PRODUCT_UNITS.includes(raw) ? raw : (fallback || 'pcs');
+}
+
+async function analyzeProductImage(imageDataUrl) {
+  const key = nvidiaApiKey();
+  if (!key) {
+    const err = new Error('NVIDIA_API_KEY is not configured.');
+    err.code = 'AI_NOT_CONFIGURED';
+    throw err;
+  }
+
+  const image = String(imageDataUrl || '');
+  const match = image.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!match) {
+    const err = new Error('A camera photo is required.');
+    err.code = 'INVALID_IMAGE';
+    throw err;
+  }
+  const mediaType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
+  const dataUrl = `data:${mediaType};base64,${match[2].replace(/\s+/g, '')}`;
+
+  const prompt = [
+    'You are a product recognition assistant for a supermarket in Rwanda.',
+    'Look at the photo and identify the single most prominent retail product.',
+    'Reply with STRICT JSON only, exactly this shape:',
+    '{"name":"Brand and product name with size or variant if visible","category":"one of General, Beverages, Food & Groceries, Dairy, Bakery, Snacks, Produce, Household, Hygiene & Beauty","unit":"pcs|bottle|pack|loaf|kg|can|box","estimated_price_rwf":0,"confidence":0.0}',
+    'Rules: name must be a realistic shop label, never a marketing sentence. estimated_price_rwf is a typical Rwandan supermarket retail price in whole RWF, use 0 if you truly cannot estimate. confidence is between 0 and 1. Do not add explanations, markdown or extra keys.'
+  ].join(' ');
+
+  const messages = [{
+    role: 'user',
+    content: [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: { url: dataUrl } }
+    ]
+  }];
+
+  let lastError = null;
+  for (const model of VISION_MODELS) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    try {
+      const response = await fetch(NVIDIA_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          max_tokens: 300,
+          temperature: 0.2,
+          top_p: 0.9,
+          stream: false
+        }),
+        signal: controller.signal
+      });
+
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        const statusError = new Error(`NVIDIA API ${response.status}: ${detail.slice(0, 240)}`);
+        statusError.status = response.status;
+        lastError = statusError;
+        if (response.status === 401 || response.status === 403) throw statusError;
+        if ([400, 404, 422].includes(response.status)) continue;
+        throw statusError;
+      }
+
+      const payload = await response.json();
+      const content = payload?.choices?.[0]?.message?.content;
+      const text = Array.isArray(content)
+        ? content.map(part => part?.text || '').join(' ')
+        : content;
+      const parsed = extractJsonObject(text);
+      if (!parsed) {
+        lastError = new Error('The vision model returned an unreadable answer.');
+        continue;
+      }
+      return { model, data: parsed };
+    } catch (e) {
+      lastError = e;
+      if (e.code === 'AI_NOT_CONFIGURED' || e.code === 'INVALID_IMAGE') throw e;
+      if (e.status === 401 || e.status === 403) throw e;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  const error = lastError || new Error('NVIDIA vision model unavailable.');
+  if (error.name === 'AbortError') error.message = 'The AI request timed out. Please try again.';
+  throw error;
+}
+
+async function findSimilarProducts(db, name) {
+  if (!name) return [];
+  const rows = await db.prepare(`
+    SELECT id, name, category, cost_price, selling_price, unit, stock, created_at
+    FROM products
+    ORDER BY id DESC
+  `).all();
+
+  return rows
+    .map(row => ({ row, score: nameSimilarity(name, row.name) }))
+    .filter(item => item.score >= 0.5)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map(item => ({ ...item.row, score: Math.round(item.score * 100) / 100 }));
+}
+
 async function handleRequest(req, res) {
   const parsedUrlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const queryParams = Object.fromEntries(parsedUrlObj.searchParams.entries());
@@ -144,6 +330,83 @@ async function handleRequest(req, res) {
   if (pathname.startsWith('/api/')) {
     try {
       const db = getDb();
+
+      // 0a. AI CAMERA RECOGNITION (NVIDIA NIM)
+      if (pathname === '/api/ai/status' && method === 'GET') {
+        return sendJson(res, 200, {
+          success: true,
+          configured: Boolean(nvidiaApiKey()),
+          provider: 'NVIDIA NIM',
+          model: VISION_MODELS[0] || null,
+          categories: PRODUCT_CATEGORIES,
+          units: PRODUCT_UNITS
+        });
+      }
+
+      if (pathname === '/api/ai/product-scan' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        let analysis;
+        try {
+          analysis = await analyzeProductImage(body.image);
+        } catch (e) {
+          if (e.code === 'AI_NOT_CONFIGURED') {
+            return sendJson(res, 503, {
+              success: false,
+              configured: false,
+              message: 'Camera AI is not configured. Add NVIDIA_API_KEY to the server environment and restart.'
+            });
+          }
+          if (e.code === 'INVALID_IMAGE') {
+            return sendJson(res, 400, { success: false, message: 'A valid camera photo is required (JPEG or PNG).' });
+          }
+          console.error('AI product scan failed:', e.message);
+          return sendJson(res, 502, { success: false, message: `AI recognition failed. ${e.message}` });
+        }
+
+        const data = analysis.data || {};
+        const aiName = String(data.name || '').trim().slice(0, 120);
+        if (!aiName) {
+          return sendJson(res, 422, {
+            success: false,
+            message: 'The AI could not recognise a product in that photo. Try again with the item filling the frame.'
+          });
+        }
+
+        const matches = await findSimilarProducts(db, aiName);
+        const best = matches[0] || null;
+        const aiPrice = clampPrice(data.estimated_price_rwf);
+        const matchPrice = best ? Number(best.selling_price) || 0 : 0;
+        const confidence = Math.min(1, Math.max(0, Number(data.confidence) || 0));
+
+        const product = {
+          name: aiName,
+          category: best ? sanitizeCategory(best.category, 'General') : sanitizeCategory(data.category, 'General'),
+          unit: best ? sanitizeUnit(best.unit, 'pcs') : sanitizeUnit(data.unit, 'pcs'),
+          selling_price: matchPrice > 0 ? matchPrice : aiPrice,
+          cost_price: best && Number(best.cost_price) > 0 ? Number(best.cost_price) : 0,
+          confidence: Math.round(confidence * 100) / 100,
+          price_source: matchPrice > 0 ? 'existing' : (aiPrice > 0 ? 'ai' : 'none'),
+          matched_product: best ? {
+            id: best.id,
+            name: best.name,
+            selling_price: best.selling_price,
+            cost_price: best.cost_price,
+            unit: best.unit,
+            category: best.category,
+            similarity: best.score
+          } : null,
+          matches: matches.map(m => ({
+            id: m.id,
+            name: m.name,
+            selling_price: m.selling_price,
+            unit: m.unit,
+            category: m.category,
+            similarity: m.score
+          }))
+        };
+
+        return sendJson(res, 200, { success: true, product, model: analysis.model });
+      }
       // 0. AUTHENTICATION ENDPOINTS
       // POST /api/auth/register
       if (pathname === '/api/auth/register' && method === 'POST') {

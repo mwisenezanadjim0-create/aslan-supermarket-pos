@@ -36,6 +36,24 @@ The account is created automatically on first run and skips the new-store setup 
 
 The hosted app uses the same store database as production. Set `DATABASE_URL` in the Vercel project (Settings → Environment Variables) and redeploy so the serverless function can reach PostgreSQL/Neon. If the variable is missing, the code falls back to the store's existing Neon database so the hosted site stays online; setting the variable explicitly is still recommended. Because that fallback credential has appeared in this repository's history, rotate the Neon password once the environment variable is configured.
 
+### AI Camera Product Recognition (NVIDIA)
+
+Go to **Inventory → AI Scan** (or **Add Product → Scan with camera**), show one product to the camera and capture it. The server sends the photo to NVIDIA NIM and the Add Product form is filled automatically:
+
+- **Name, category and unit** come from the vision model.
+- **Price is matched to your inventory:** if a product with a similar name already exists, its selling price (and cost price when known) is reused.
+- Otherwise the AI estimate is filled and clearly labelled as an estimate.
+- Every field stays editable before you save, and a barcode is generated automatically when the form is empty.
+
+**Setup**
+
+1. Create an API key at [build.nvidia.com](https://build.nvidia.com).
+2. Add `NVIDIA_API_KEY=...` to `.env` locally, or to Vercel → Settings → Environment Variables, then restart/redeploy.
+3. Optional: set `NVIDIA_VISION_MODEL` (defaults to `meta/llama-3.2-90b-vision-instruct`; the server falls back to other NVIDIA vision models automatically if one is unavailable).
+4. Camera capture needs HTTPS or `localhost`. On plain LAN HTTP the **Upload photo** button works instead.
+
+The API key stays on the server and is never sent to the browser.
+
 ---
 
 ## 🔌 Hardware Setup: USB Barcode Scanner & Epson Receipt Printer

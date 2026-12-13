@@ -556,6 +556,9 @@
             <button class="btn btn-primary" id="btnAddNewProduct">
               <span class="icon-wrap" data-icon="plus" data-size="16"></span> Add Product
             </button>
+            <button class="btn btn-outline" id="btnAiScanNewProduct">
+              <span class="icon-wrap" data-icon="sparkles" data-size="16"></span> AI Scan
+            </button>
             <button class="btn btn-outline" id="btnExportInventoryCSV">
               <span class="icon-wrap" data-icon="download" data-size="16"></span> Export CSV
             </button>
@@ -961,6 +964,13 @@
       <form id="productForm">
         <input type="hidden" id="prodFormId">
         <div class="modal-body">
+          <div class="ai-scan-bar">
+            <button type="button" class="btn btn-primary btn-sm" id="btnAiScanProduct">
+              <span class="icon-wrap" data-icon="sparkles" data-size="14"></span> Scan with camera
+            </button>
+            <span class="ai-scan-bar-hint">Show a product to the camera and AI fills the name and price. Review and edit before saving.</span>
+          </div>
+          <div id="aiScanNote" class="ai-scan-note" style="display:none;"></div>
           <div class="form-row">
             <div class="form-group col-8">
               <label>Barcode / SKU *</label>
@@ -1040,6 +1050,38 @@
           <button type="submit" class="btn btn-primary" id="btnSaveProduct">Save Product</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- 2b. AI PRODUCT SCAN MODAL -->
+  <div class="modal-backdrop" id="aiProductModal" style="display:none;">
+    <div class="modal-box ai-scan-modal">
+      <div class="modal-header">
+        <h3><span class="icon-wrap" data-icon="sparkles" data-size="18"></span> AI Product Scan</h3>
+        <button class="btn-close" id="btnCloseAiScanModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="ai-camera-stage" id="aiCameraStage">
+          <video id="aiProductVideo" autoplay playsinline muted></video>
+          <img id="aiProductPreview" alt="Captured product" style="display:none;">
+          <div class="ai-camera-status" id="aiCameraStatus">Starting camera…</div>
+        </div>
+
+        <div class="ai-scan-actions">
+          <button type="button" class="btn btn-primary" id="btnAiCapture">
+            <span class="icon-wrap" data-icon="camera" data-size="16"></span> Capture photo
+          </button>
+          <button type="button" class="btn btn-outline" id="btnAiRetake" style="display:none;">Retake</button>
+          <button type="button" class="btn btn-primary" id="btnAiUsePhoto" style="display:none;">Identify product</button>
+          <label class="btn btn-outline ai-upload-label" for="aiProductFile">Upload photo</label>
+          <input type="file" id="aiProductFile" accept="image/*" capture="environment" hidden>
+        </div>
+
+        <p class="text-muted ai-scan-help">
+          Works best with one product filling the frame. The price is matched to products already in your inventory with the same name; otherwise it is an AI estimate you can change.
+        </p>
+        <div id="aiScanFeedback" class="ai-scan-feedback" style="display:none;"></div>
+      </div>
     </div>
   </div>
 
@@ -1402,6 +1444,7 @@
   <script src="/js/receipt.js"></script>
   <script src="/js/pos.js"></script>
   <script src="/js/inventory.js"></script>
+  <script src="/js/product-ai.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/dashboard.js"></script>
   <script src="/js/auth.js"></script>

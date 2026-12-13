@@ -96,6 +96,7 @@
       window.POS.setSettings(storeSettings);
     }
     if (window.Inventory) window.Inventory.init();
+    if (window.ProductAI) window.ProductAI.init();
     if (window.Reports) window.Reports.init();
     if (window.Dashboard) window.Dashboard.init();
     if (window.Auth) window.Auth.init();

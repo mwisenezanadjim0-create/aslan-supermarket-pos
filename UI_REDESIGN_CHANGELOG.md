@@ -241,6 +241,20 @@ Replaced the grouped bar chart in Reports & Analytics with a smooth curve chart 
 
 ---
 
+## Stage 17 — AI product scan (NVIDIA)
+
+Added a camera-first way to create inventory products with NVIDIA NIM vision recognition.
+
+- **Where:** **Inventory → AI Scan**, plus **Scan with camera** inside the Add Product modal.
+- **Flow:** live camera preview (rear camera preferred) → capture → NVIDIA vision model identifies the product → the form is filled with name, category, unit and price → the cashier reviews/edits and saves.
+- **Smart pricing:** recognised names are matched against existing products (normalised token similarity). A match reuses the stored selling and cost price; with no match, the model's RWF estimate is used and labelled as an estimate. A barcode is generated when the form is empty.
+- **Fallbacks:** “Upload photo” works when the camera is unavailable, and the server tries alternate NVIDIA vision models if the configured one is unavailable. `NVIDIA_API_KEY` stays server-side.
+- **Endpoints:** `GET /api/ai/status` (configured/model) and `POST /api/ai/product-scan` (`{ image }` data URL → recognised product + matches).
+- **Config:** `NVIDIA_API_KEY` (required) and optional `NVIDIA_VISION_MODEL`; documented in `README.md` and `.env.example`. Vercel function max duration raised to 60 s for vision latency.
+- Camera requires HTTPS or `localhost`; the local LAN URL falls back to photo upload.
+
+---
+
 ## What was intentionally NOT changed (to preserve functionality)
 
 - All API routes and server logic (`server.js`, `database.js`, `api/index.js`).
